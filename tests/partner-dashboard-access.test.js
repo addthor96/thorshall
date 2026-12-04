@@ -12,6 +12,7 @@ process.env.STATS_ADMIN_PASSWORD = "test-only-admin-password";
 process.env.STATS_PASSWORD_T2 = "test-only-t2-password";
 process.env.STATS_PASSWORD_T1 = "test-only-t1-password";
 process.env.STATS_PASSWORD_T3 = "test-only-t3-password";
+process.env.STATS_PASSWORD_T4 = "test-only-t4-password";
 process.env.STATS_PASSWORD_ADITYA = "test-only-aditya-password";
 process.env.STATS_PASSWORD_MANUEL = "test-only-manuel-password";
 
@@ -41,31 +42,39 @@ test("T2 password creates only T2 access; admin and legacy logins retain their s
   assert.equal(auth.authenticate("test-only-admin-password", "t2"), "admin");
 });
 
-test("T3 password and session stay limited to Vinod's dashboard", async () => {
-  assert.equal(auth.authenticate("test-only-t3-password", "t3"), "t3");
-  assert.equal(auth.authenticate("test-only-admin-password", "t3"), "admin");
-  for (const other of ["t1", "t2", "admin"]) {
-    assert.equal(auth.authenticate("test-only-t3-password", other), "");
-    assert.equal(auth.isAuthorized(event("t3"), other), false);
+for (const subject of [
+  { code: "t3", name: "Vinod Nampally", campaignId: "89590", campaignUrl: "https://playrainbet.com/twf35cati" },
+  { code: "t4", name: "Haffiz Pareed", campaignId: "178627", campaignUrl: "https://playrainbet.com/tmvh9nqaf" }
+]) {
+  const others = ["t1", "t2", "t3", "t4"].filter(code => code !== subject.code);
+  const dashboardPath = `/${subject.code}-dashboard`;
+  const password = `test-only-${subject.code}-password`;
+
+test(`${subject.code.toUpperCase()} password and session stay limited to ${subject.name}'s dashboard`, async () => {
+  assert.equal(auth.authenticate(password, subject.code), subject.code);
+  assert.equal(auth.authenticate("test-only-admin-password", subject.code), "admin");
+  for (const other of [...others, "admin"]) {
+    assert.equal(auth.authenticate(password, other), "");
+    assert.equal(auth.isAuthorized(event(subject.code), other), false);
   }
-  for (const other of ["t1", "t2"]) {
-    assert.equal(auth.authenticate(`test-only-${other}-password`, "t3"), "");
-    assert.equal(auth.isAuthorized(event(other), "t3"), false);
-    assert.equal((await dashboard(event("t3", { path: `/${other}-dashboard`, queryStringParameters: { partner: other } }))).statusCode, 303);
+  for (const other of others) {
+    assert.equal(auth.authenticate(`test-only-${other}-password`, subject.code), "");
+    assert.equal(auth.isAuthorized(event(other), subject.code), false);
+    assert.equal((await dashboard(event(subject.code, { path: `/${other}-dashboard`, queryStringParameters: { partner: other } }))).statusCode, 303);
   }
-  const route = { path: "/t3-dashboard", queryStringParameters: { partner: "t3" } };
-  for (const access of [null, "t1", "t2", "manuel"]) {
+  const route = { path: dashboardPath, queryStringParameters: { partner: subject.code } };
+  for (const access of [null, ...others, "manuel"]) {
     const result = await dashboard(event(access, route));
     assert.equal(result.statusCode, 303);
-    assert.equal(result.headers.Location, "/.netlify/functions/stats-session?return=%2Ft3-dashboard");
+    assert.equal(result.headers.Location, `/.netlify/functions/stats-session?return=${encodeURIComponent(dashboardPath)}`);
     assert.equal(result.body, "");
   }
-  for (const access of ["t3", "admin"]) {
+  for (const access of [subject.code, "admin"]) {
     const result = await dashboard(event(access, route));
     assert.equal(result.statusCode, 200);
-    assert.match(result.body, /Vinod Nampally/);
-    assert.match(result.body, /89590/);
-    assert.match(result.body, /https:\/\/playrainbet\.com\/twf35cati/);
+    assert.ok(result.body.includes(subject.name));
+    assert.ok(result.body.includes(subject.campaignId));
+    assert.ok(result.body.includes(subject.campaignUrl));
     assert.match(result.headers["Cache-Control"], /private, no-store/);
     assert.equal(result.headers["Netlify-CDN-Cache-Control"], "no-store");
     assert.equal(result.headers.Vary, "Cookie");
@@ -74,36 +83,37 @@ test("T3 password and session stay limited to Vinod's dashboard", async () => {
   }
 });
 
-test("T3 login returns a scoped secure cookie and preserves its intended route", async () => {
-  const page = await login({ httpMethod: "GET", headers: {}, queryStringParameters: { return: "/t3-dashboard" } });
-  assert.match(page.body, /T3 · Vinod Nampally/);
-  const response = await login({ httpMethod: "POST", headers: { origin: "https://thorshall.gg", host: "thorshall.gg" }, body: new URLSearchParams({ return: "/t3-dashboard", password: "test-only-t3-password" }).toString() });
+test(`${subject.code.toUpperCase()} login returns a scoped secure cookie and preserves its intended route`, async () => {
+  const page = await login({ httpMethod: "GET", headers: {}, queryStringParameters: { return: dashboardPath } });
+  assert.ok(page.body.includes(`${subject.code.toUpperCase()} · ${subject.name}`));
+  const response = await login({ httpMethod: "POST", headers: { origin: "https://thorshall.gg", host: "thorshall.gg" }, body: new URLSearchParams({ return: dashboardPath, password }).toString() });
   assert.equal(response.statusCode, 303);
-  assert.equal(response.headers.Location, "/t3-dashboard");
+  assert.equal(response.headers.Location, dashboardPath);
   assert.match(response.headers["Set-Cookie"], /HttpOnly; Secure; SameSite=Strict/);
   const cookie = response.headers["Set-Cookie"].split(";")[0];
-  assert.equal(auth.sessionAccess({ headers: { cookie } }), "t3");
+  assert.equal(auth.sessionAccess({ headers: { cookie } }), subject.code);
   assert.equal(auth.isAuthorized({ headers: { cookie } }, "admin"), false);
-  for (const other of ["t1", "t2"]) {
-    const rejected = await login({ httpMethod: "POST", headers: {}, body: new URLSearchParams({ return: "/t3-dashboard", password: `test-only-${other}-password` }).toString() });
+  for (const other of others) {
+    const rejected = await login({ httpMethod: "POST", headers: {}, body: new URLSearchParams({ return: dashboardPath, password: `test-only-${other}-password` }).toString() });
     assert.equal(rejected.statusCode, 401);
     assert.equal(rejected.headers["Set-Cookie"], undefined);
   }
 });
 
-test("T3 dashboard routes reach the protected function and canonical URL without a slash loop", () => {
-  const redirects = fs.readFileSync(path.join(__dirname, "../_redirects"), "utf8");
-  assert.match(redirects, /^\/t3-dashboard\.html\s+\/t3-dashboard\s+301!\s*$/m);
-  assert.match(redirects, /^\/t3-dashboard\s+\/\.netlify\/functions\/partner-dashboard\?partner=t3\s+200!\s*$/m);
-  assert.doesNotMatch(redirects, /^\/t3-dashboard\/\s+\/t3-dashboard\s+301!?\s*$/m);
+test(`${subject.code.toUpperCase()} dashboard routes reach the protected function and canonical URL without a slash loop`, () => {
+  const rules = fs.readFileSync(path.join(__dirname, "../_redirects"), "utf8").split(/\r?\n/).map(line => line.trim().split(/\s+/));
+  assert.ok(rules.some(([from, to, status]) => from === `${dashboardPath}.html` && to === dashboardPath && status === "301!"));
+  assert.ok(rules.some(([from, to, status]) => from === dashboardPath && to === `/.netlify/functions/partner-dashboard?partner=${subject.code}` && status === "200!"));
+  assert.equal(rules.some(([from, to, status]) => from === `${dashboardPath}/` && to === dashboardPath && /^301!?$/.test(status)), false);
   const headers = fs.readFileSync(path.join(__dirname, "../_headers"), "utf8").split(/\r?\n\s*\r?\n/);
-  for (const route of ["/t3-dashboard", "/t3-dashboard.html"]) {
+  for (const route of [dashboardPath, `${dashboardPath}.html`]) {
     const block = headers.find(value => value.split(/\r?\n/)[0] === route);
     assert.ok(block, `Missing private headers for ${route}`);
     assert.match(block, /X-Robots-Tag:\s*noindex, nofollow, noarchive/);
     assert.match(block, /Cache-Control:\s*private, no-store/);
   }
 });
+}
 
 test("retired partner credentials and already-issued signed sessions are rejected", async () => {
   assert.equal(auth.creatorPassword("aditya"), "");
@@ -117,7 +127,7 @@ test("retired partner credentials and already-issued signed sessions are rejecte
   const signature = crypto.createHmac("sha256", process.env.STATS_SESSION_SECRET).update(payload).digest("base64url");
   const headers = { cookie: `${auth.COOKIE_NAME}=${payload}.${signature}` };
   assert.equal(auth.sessionAccess({ headers }), "");
-  for (const scope of ["admin", "t1", "t2", "t3", "manuel", "aditya"]) assert.equal(auth.isAuthorized({ headers }, scope), false);
+  for (const scope of ["admin", "t1", "t2", "t3", "t4", "manuel", "aditya"]) assert.equal(auth.isAuthorized({ headers }, scope), false);
   assert.equal((await dashboard(event(null, { headers }))).statusCode, 303);
 
   const oldReturn = await login({ httpMethod: "POST", headers: {}, body: new URLSearchParams({ return: "/aditya-stats1", password: "test-only-admin-password" }).toString() });
@@ -170,7 +180,7 @@ test("T2 and admin can read T2 dashboard, protected responses are never shared-c
 
 test("direct function URL also requires auth; unknown campaign is not selectable", async () => {
   assert.equal((await dashboard(event(null, { path: "/.netlify/functions/partner-dashboard" }))).statusCode, 303);
-  assert.equal((await dashboard(event("t2", { path: "/.netlify/functions/partner-dashboard", queryStringParameters: { partner: "t4" } }))).statusCode, 404);
+  assert.equal((await dashboard(event("t2", { path: "/.netlify/functions/partner-dashboard", queryStringParameters: { partner: "t5" } }))).statusCode, 404);
   const known = await dashboard(event("t2", { queryStringParameters: { partner: "aditya", campaignId: "124604" } }));
   assert.equal(known.statusCode, 200);
   assert.match(known.body, /150649/);

@@ -76,28 +76,30 @@ test("GET on an empty store shows honest empty list and private no-store headers
   assert.equal(response.headers.Vary, "Cookie");
 });
 
-test("T3 has its own honest payment history and cannot read or mutate another partner's ledger", async () => {
+for (const [code, name] of [["t3", "Vinod Nampally"], ["t4", "Haffiz Pareed"]]) {
+test(`${code.toUpperCase()} has its own honest payment history and cannot read or mutate another partner's ledger`, async () => {
   const store = memoryStore();
   const admin = setup("admin", store);
   assert.equal((await admin.handler(event("POST", payload(), "t2"))).statusCode, 201);
-  const t3 = setup("t3", store);
-  const own = await t3.handler(event("GET", undefined, "t3"));
+  const partner = setup(code, store);
+  const own = await partner.handler(event("GET", undefined, code));
   assert.equal(own.statusCode, 200);
-  assert.deepEqual(json(own), { ok: true, partner: { code: "t3", name: "Vinod Nampally" }, canManage: false, payments: [], updatedAt: null });
-  for (const other of ["t1", "t2"]) {
-    assert.equal((await t3.handler(event("GET", undefined, other))).statusCode, 403);
+  assert.deepEqual(json(own), { ok: true, partner: { code, name }, canManage: false, payments: [], updatedAt: null });
+  for (const other of ["t1", "t2", "t3", "t4"].filter(other => other !== code)) {
+    assert.equal((await partner.handler(event("GET", undefined, other))).statusCode, 403);
     const foreign = setup(other, store);
-    assert.equal((await foreign.handler(event("GET", undefined, "t3"))).statusCode, 403);
+    assert.equal((await foreign.handler(event("GET", undefined, code))).statusCode, 403);
     assert.equal(foreign.connections, 0);
   }
   for (const method of ["POST", "PATCH"]) {
-    assert.equal((await t3.handler(event(method, payload(), "t3"))).statusCode, 403);
+    assert.equal((await partner.handler(event(method, payload(), code))).statusCode, 403);
   }
-  assert.equal(t3.connections, 1);
-  assert.equal((await admin.handler(event("POST", payload(), "t3"))).statusCode, 201);
-  assert.equal(json(await t3.handler(event("GET", undefined, "t3"))).payments.length, 1);
+  assert.equal(partner.connections, 1);
+  assert.equal((await admin.handler(event("POST", payload(), code))).statusCode, 201);
+  assert.equal(json(await partner.handler(event("GET", undefined, code))).payments.length, 1);
   assert.equal(store.values.get("ledger/t2").data.payments.length, 1);
 });
+}
 
 test("reject unknown partners, unsupported query fields and methods", async () => {
   const app = setup();

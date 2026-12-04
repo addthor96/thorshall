@@ -26,6 +26,14 @@ const partners = Object.freeze({
     landingPath: "/t3",
     dashboardPath: "/t3-dashboard",
     campaignUrl: "https://playrainbet.com/twf35cati"
+  }),
+  t4: Object.freeze({
+    code: "t4",
+    name: "Haffiz Pareed",
+    campaignId: "178627",
+    landingPath: "/t4",
+    dashboardPath: "/t4-dashboard",
+    campaignUrl: "https://playrainbet.com/tmvh9nqaf"
   })
 });
 
