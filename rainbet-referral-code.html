@@ -45,7 +45,12 @@
 </div><script>
 document.getElementById('copyCode').addEventListener('click',async function(){const status=document.getElementById('copyStatus');try{await navigator.clipboard.writeText('THORSHALL');status.textContent='Copied: THORSHALL';}catch(e){status.textContent='Select the code above to copy it.';}});
 const sourceFromPage = new URLSearchParams(location.search).get('from');
-const referralSources = {home: 'home-referral-code', 'home-nav': 'home-nav-referral-code', about: 'about-referral-code'};
+const referralSources = {
+  home: 'home-referral-code',
+  'home-nav': 'home-nav-referral-code',
+  about: 'about-referral-code',
+  adsterra: 'adsterra-referral-code'
+};
 if (Object.prototype.hasOwnProperty.call(referralSources, sourceFromPage)) {
   document.querySelectorAll('a[href^="/join?"]').forEach((link) => {
     const outbound = new URL(link.getAttribute('href'), location.origin);
