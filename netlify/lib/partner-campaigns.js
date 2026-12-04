@@ -18,6 +18,14 @@ const partners = Object.freeze({
     landingPath: "/t2",
     dashboardPath: "/t2-dashboard",
     campaignUrl: "https://playrainbet.com/tggbn1yfr"
+  }),
+  t3: Object.freeze({
+    code: "t3",
+    name: "Vinod Nampally",
+    campaignId: "89590",
+    landingPath: "/t3",
+    dashboardPath: "/t3-dashboard",
+    campaignUrl: "https://playrainbet.com/twf35cati"
   })
 });
 
