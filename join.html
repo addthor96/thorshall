@@ -84,7 +84,9 @@ p{margin:0 auto 22px;max-width:440px;color:#bfb6b1;font-size:13px;line-height:1.
   const campaign=Object.prototype.hasOwnProperty.call(DESTINATIONS,requestedCampaign)
     ? requestedCampaign
     : 'support';
-  const DESTINATION=DESTINATIONS[campaign];
+  const DESTINATION=campaign==='thorshall' && source==='adsterra-referral-code'
+    ? 'https://rainbet.com/?r=thorshall&modal=auth&tab=register'
+    : DESTINATIONS[campaign];
   const CAMPAIGN_ID=CAMPAIGN_IDS[campaign]||'';
   const button=document.getElementById('continueButton');
   const label=document.getElementById('sourceLabel');
