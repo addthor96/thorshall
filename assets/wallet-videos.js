@@ -96,8 +96,9 @@
       selected = -1;
       list.replaceChildren();
       selector.replaceChildren();
-      title.textContent = link.querySelector('strong').textContent;
-      player.querySelector('.wallet-subtitle').textContent = link.querySelector('.wallet-route').textContent + ' · SOL';
+      const deposit = link.dataset.walletVideo === 'deposit';
+      title.textContent = deposit ? 'How to deposit' : 'How to withdraw';
+      player.querySelector('.wallet-subtitle').textContent = deposit ? 'Exodus → Rainbet' : 'Rainbet → Exodus';
       video.setAttribute('aria-label', title.textContent + ' · English video guide');
       direct.href = link.href;
       direct.hidden = true;
