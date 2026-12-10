@@ -8,6 +8,8 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const join = fs.readFileSync(path.join(root, 'join.html'), 'utf8');
 const joinScript = /<script>([\s\S]*?)<\/script>/.exec(join)[1];
+const rules = fs.readFileSync(path.join(root, '_redirects'), 'utf8').split(/\r?\n/).map(line => line.trim().split(/\s+/));
+const headers = fs.readFileSync(path.join(root, '_headers'), 'utf8').split(/\r?\n\s*\r?\n/);
 
 function startJoin(url, behavior = 'ok') {
   const timers = new Map();
@@ -34,7 +36,8 @@ function startJoin(url, behavior = 'ok') {
 
 for (const [code, campaignId, destination] of [
   ['t3', '89590', 'https://playrainbet.com/twf35cati'],
-  ['t4', '178627', 'https://playrainbet.com/tmvh9nqaf']
+  ['t4', '178627', 'https://playrainbet.com/tmvh9nqaf'],
+  ['t5', '181157', 'https://playrainbet.com/tgwmh9npi']
 ]) {
 const landing = fs.readFileSync(path.join(root, `${code}.html`), 'utf8');
 const buttons = [...landing.matchAll(/<a\b[^>]*data-rainbet-link[^>]*>/g)].map(match => {
@@ -58,6 +61,18 @@ test(`all ${code.toUpperCase()} Rainbet buttons retain campaign attribution thro
     assert.equal(submission.get('campaign_id'), campaignId);
     assert.equal(submission.get('source'), url.searchParams.get('src'));
     assert.equal(submission.get('destination'), destination);
+  }
+});
+
+test(`${code.toUpperCase()} landing is publicly routable, canonical, and marked noindex`, () => {
+  const landingPath = `/${code}`;
+  const htmlPath = `${landingPath}.html`;
+  assert.ok(rules.some(([from, to, status]) => from === htmlPath && to === landingPath && status === '301!'));
+  assert.ok(rules.some(([from, to, status]) => from === landingPath && to === htmlPath && status === '200'));
+  assert.match(landing, /<meta name="robots" content="noindex,nofollow">/);
+  for (const route of [landingPath, htmlPath]) {
+    const block = headers.find(value => value.split(/\r?\n/)[0] === route);
+    assert.match(block ?? '', /X-Robots-Tag:\s*noindex, nofollow, noarchive/);
   }
 });
 

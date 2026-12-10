@@ -34,6 +34,14 @@ const partners = Object.freeze({
     landingPath: "/t4",
     dashboardPath: "/t4-dashboard",
     campaignUrl: "https://playrainbet.com/tmvh9nqaf"
+  }),
+  t5: Object.freeze({
+    code: "t5",
+    name: "Rahul Sharma",
+    campaignId: "181157",
+    landingPath: "/t5",
+    dashboardPath: "/t5-dashboard",
+    campaignUrl: "https://playrainbet.com/tgwmh9npi"
   })
 });
 

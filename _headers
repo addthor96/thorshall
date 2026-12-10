@@ -114,6 +114,20 @@
 /t4.html
   X-Robots-Tag: noindex, nofollow, noarchive
 
+/t5-dashboard
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: private, no-store
+
+/t5-dashboard.html
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: private, no-store
+
+/t5
+  X-Robots-Tag: noindex, nofollow, noarchive
+
+/t5.html
+  X-Robots-Tag: noindex, nofollow, noarchive
+
 /contact-thanks
   X-Robots-Tag: noindex, follow
 

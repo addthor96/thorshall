@@ -47,7 +47,7 @@ function setup(access = "admin", store = memoryStore()) {
 function json(response) { return JSON.parse(response.body); }
 
 test("admin metadata rejects anonymous and every partner role before touching storage", async () => {
-  for (const access of ["", "t1", "t2", "t3", "t4", "manuel", "unknown"]) {
+  for (const access of ["", "t1", "t2", "t3", "t4", "t5", "manuel", "unknown"]) {
     for (const method of ["GET", "PATCH"]) {
       const app = setup(access);
       assert.equal((await app.handler(event(method, input()))).statusCode, access ? 403 : 401);
@@ -63,7 +63,7 @@ test("real signed admin and partner sessions enforce the role boundary", async (
   process.env.STATS_SESSION_SECRET = "admin-test-session-secret-at-least-32-characters";
   try {
     const handler = createHandler({ connectStore: async () => memoryStore(), now });
-    for (const scope of ["t1", "t2", "t3", "t4", "admin"]) {
+    for (const scope of ["t1", "t2", "t3", "t4", "t5", "admin"]) {
       const request = event(); request.headers.cookie = `th_stats_session=${createSession(scope)}`;
       assert.equal((await handler(request)).statusCode, scope === "admin" ? 200 : 403);
     }
@@ -79,8 +79,13 @@ test("empty metadata reads retain fixed registry and reveal only password config
   const response = await app.handler(event());
   assert.equal(response.statusCode, 200);
   const result = json(response);
-  assert.equal(result.partners.length, 4);
-  assert.deepEqual(result.partners.map(partner => [partner.code, partner.campaignId, partner.passwordConfigured]), [["t1", "130933", false], ["t2", "150649", true], ["t3", "89590", false], ["t4", "178627", false]]);
+  assert.deepEqual(result.partners.map(partner => [partner.code, partner.campaignId, partner.passwordConfigured]), [
+    ["t1", "130933", false],
+    ["t2", "150649", true],
+    ["t3", "89590", false],
+    ["t4", "178627", false],
+    ["t5", "181157", false]
+  ]);
   assert.equal(result.partners[1].name, "Swagat Nayak");
   assert.equal(result.partners[1].dashboardPath, "/t2-dashboard");
   assert.deepEqual(result.partners[1].management, { workflow: "active", notes: "", revision: 0, updatedAt: null });
@@ -94,6 +99,11 @@ test("empty metadata reads retain fixed registry and reveal only password config
   assert.equal(result.partners[3].dashboardPath, "/t4-dashboard");
   assert.equal(result.partners[3].campaignUrl, "https://playrainbet.com/tmvh9nqaf");
   assert.deepEqual(result.partners[3].management, { workflow: "active", notes: "", revision: 0, updatedAt: null });
+  assert.equal(result.partners[4].name, "Rahul Sharma");
+  assert.equal(result.partners[4].landingPath, "/t5");
+  assert.equal(result.partners[4].dashboardPath, "/t5-dashboard");
+  assert.equal(result.partners[4].campaignUrl, "https://playrainbet.com/tgwmh9npi");
+  assert.deepEqual(result.partners[4].management, { workflow: "active", notes: "", revision: 0, updatedAt: null });
   assert.doesNotMatch(response.body, /DO-NOT-EXPOSE|STATS_PASSWORD|schemaVersion|partnerCode/);
   for (const name of ["Cache-Control", "CDN-Cache-Control", "Netlify-CDN-Cache-Control"]) assert.match(response.headers[name], /no-store/);
   assert.equal(response.headers.Vary, "Cookie");
@@ -102,7 +112,7 @@ test("empty metadata reads retain fixed registry and reveal only password config
 
 test("unknown queries, methods and partner identifiers fail without storage", async () => {
   const app = setup();
-  for (const code of ["t5", "../t2", "constructor", "__proto__", ["t2"], "T2"]) {
+  for (const code of ["unknown", "../t2", "constructor", "__proto__", ["t2"], "T2"]) {
     assert.equal((await app.handler(event("PATCH", input(), code))).statusCode, 404);
   }
   for (const queryStringParameters of [{ partner: "t2" }, { campaignId: "150649" }]) {
