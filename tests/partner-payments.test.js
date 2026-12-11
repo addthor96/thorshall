@@ -76,7 +76,7 @@ test("GET on an empty store shows honest empty list and private no-store headers
   assert.equal(response.headers.Vary, "Cookie");
 });
 
-for (const [code, name] of [["t3", "Vinod Nampally"], ["t4", "Haffiz Pareed"], ["t5", "Rahul Sharma"]]) {
+for (const [code, name] of [["t3", "Vinod Nampally"], ["t4", "Haffiz Pareed"], ["t5", "Rahul Sharma"], ["t6", "Onyenankeya George"]]) {
 test(`${code.toUpperCase()} has its own honest payment history and cannot read or mutate another partner's ledger`, async () => {
   const store = memoryStore();
   const admin = setup("admin", store);
@@ -85,7 +85,7 @@ test(`${code.toUpperCase()} has its own honest payment history and cannot read o
   const own = await partner.handler(event("GET", undefined, code));
   assert.equal(own.statusCode, 200);
   assert.deepEqual(json(own), { ok: true, partner: { code, name }, canManage: false, payments: [], updatedAt: null });
-  for (const other of ["t1", "t2", "t3", "t4", "t5"].filter(other => other !== code)) {
+  for (const other of ["t1", "t2", "t3", "t4", "t5", "t6"].filter(other => other !== code)) {
     assert.equal((await partner.handler(event("GET", undefined, other))).statusCode, 403);
     const foreign = setup(other, store);
     assert.equal((await foreign.handler(event("GET", undefined, code))).statusCode, 403);

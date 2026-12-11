@@ -31,6 +31,10 @@ http://gentle-mandazi-f0e944.netlify.app/* https://thorshall.gg/:splat 301!
 /t5-dashboard /.netlify/functions/partner-dashboard?partner=t5 200!
 /t5.html /t5 301!
 /t5 /t5.html 200
+/t6-dashboard.html /t6-dashboard 301!
+/t6-dashboard /.netlify/functions/partner-dashboard?partner=t6 200!
+/t6.html /t6 301!
+/t6 /t6.html 200
 /index.html / 301!
 /index / 301!
 /sports.html /sports 301!

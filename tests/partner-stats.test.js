@@ -29,7 +29,8 @@ test("registry owns fixed numbered partner identities and rejects inherited or u
   for (const [code, name, campaignId, campaignUrl] of [
     ["t3", "Vinod Nampally", "89590", "https://playrainbet.com/twf35cati"],
     ["t4", "Haffiz Pareed", "178627", "https://playrainbet.com/tmvh9nqaf"],
-    ["t5", "Rahul Sharma", "181157", "https://playrainbet.com/tgwmh9npi"]
+    ["t5", "Rahul Sharma", "181157", "https://playrainbet.com/tgwmh9npi"],
+    ["t6", "Onyenankeya George", "181558", "https://playrainbet.com/tw9inoehu"]
   ]) {
     assert.equal(getPartner(code.toUpperCase()), partners[code]);
     assert.equal(getPartner(code).name, name);
@@ -183,6 +184,7 @@ test("all numbered partners use their own campaign filters and cache entries", a
   const t3 = bodyOf(await handler(event({ partner: "t3" })));
   const t4 = bodyOf(await handler(event({ partner: "t4" })));
   const t5 = bodyOf(await handler(event({ partner: "t5" })));
+  const t6 = bodyOf(await handler(event({ partner: "t6" })));
   assert.equal(t1.partner.campaignId, "130933");
   assert.equal(t2.partner.campaignId, "150649");
   assert.equal(t3.partner.campaignId, "89590");
@@ -191,15 +193,18 @@ test("all numbered partners use their own campaign filters and cache entries", a
   assert.equal(t4.partner.name, "Haffiz Pareed");
   assert.equal(t5.partner.campaignId, "181157");
   assert.equal(t5.partner.name, "Rahul Sharma");
-  assert.deepEqual(requested, [["130933"], ["150649"], ["89590"], ["178627"], ["181157"]]);
+  assert.equal(t6.partner.campaignId, "181558");
+  assert.equal(t6.partner.name, "Onyenankeya George");
+  assert.deepEqual(requested, [["130933"], ["150649"], ["89590"], ["178627"], ["181157"], ["181558"]]);
   assert.equal(bodyOf(await handler(event({ partner: "t1" }))).cached, true);
   assert.equal(bodyOf(await handler(event({ partner: "t3" }))).cached, true);
   assert.equal(bodyOf(await handler(event({ partner: "t4" }))).cached, true);
   assert.equal(bodyOf(await handler(event({ partner: "t5" }))).cached, true);
-  assert.equal(requested.length, 5);
+  assert.equal(bodyOf(await handler(event({ partner: "t6" }))).cached, true);
+  assert.equal(requested.length, 6);
 });
 
-for (const subject of ["t3", "t4", "t5"]) {
+for (const subject of ["t3", "t4", "t5", "t6"]) {
 test(`${subject.toUpperCase()} report scope cannot read other campaign reports or expose its warmed cache`, async () => {
   let access = subject;
   let calls = 0;
@@ -208,7 +213,7 @@ test(`${subject.toUpperCase()} report scope cannot read other campaign reports o
     fetchImpl: async () => { calls += 1; return response(report()); }
   }));
   assert.equal((await handler(event({ partner: subject }))).statusCode, 200);
-  for (const code of ["t1", "t2", "t3", "t4", "t5"].filter(code => code !== subject)) {
+  for (const code of ["t1", "t2", "t3", "t4", "t5", "t6"].filter(code => code !== subject)) {
     assert.equal((await handler(event({ partner: code }))).statusCode, 401);
     access = code;
     assert.equal((await handler(event({ partner: subject }))).statusCode, 401);

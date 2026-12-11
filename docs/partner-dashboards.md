@@ -10,8 +10,9 @@ All dashboards share one template, stats endpoint, and login. Campaign codes sta
 | T3 | Vinod Nampally | 89590 | /t3 | /t3-dashboard |
 | T4 | Haffiz Pareed | 178627 | /t4 | /t4-dashboard |
 | T5 | Rahul Sharma | 181157 | /t5 | /t5-dashboard |
+| T6 | Onyenankeya George | 181558 | /t6 | /t6-dashboard |
 
-T1 through T5 use the same protected dashboard. T6 onward are unassigned. Public landing pages are independent and are not changed by dashboard updates.
+T1 through T6 use the same protected dashboard. T7 onward are unassigned. Public landing pages are independent and are not changed by dashboard updates.
 
 T3 uses the owner-supplied campaign URL `https://playrainbet.com/twf35cati`. All three Rainbet buttons on `/t3` use the universal `/join?campaign=t3` route, with distinct source labels, and continue to that campaign. Clicks are recorded in the existing `thorshall-join-click` form. T3 does not include a separate personal-referral button or signup form.
 
@@ -20,6 +21,8 @@ Campaign 89590 and its URL also appear in older Techsslaash links. T3 reports th
 T4 uses `https://playrainbet.com/tmvh9nqaf` and reports only campaign 178627. Its public page reuses T3's layout. Header, hero and bottom Rainbet buttons all use `/join?campaign=t4`, with `t4-header`, `t4-hero` and `t4-bottom` source labels. This reuses the existing `thorshall-join-click` form and does not send visitors to the personal referral.
 
 T5 uses `https://playrainbet.com/tgwmh9npi` and reports only campaign 181157. Its three landing-page buttons use `/join?campaign=t5` and the existing `thorshall-join-click` form with `t5-header`, `t5-hero`, and `t5-bottom` source labels.
+
+T6 uses `https://playrainbet.com/tw9inoehu` and reports only campaign 181558. Its three landing-page buttons use `/join?campaign=t6` and the existing `thorshall-join-click` form with `t6-header`, `t6-hero`, and `t6-bottom` source labels.
 
 ## Owner admin hub
 
@@ -42,6 +45,7 @@ Keep credentials in Netlify environment variables, never in GitHub or frontend c
 - `STATS_PASSWORD_T3`: the individual password for Vinod's dashboard. Set it as a secret in Production Functions, then redeploy and verify access before sharing it privately.
 - `STATS_PASSWORD_T4`: Haffiz's individual dashboard password. Set the user-supplied starting credential as a secret in Production Functions and redeploy before testing login. Never put its value in website source, fixtures or documentation.
 - `STATS_PASSWORD_T5`: Rahul's individual dashboard password. Set it as a secret in Production Functions and redeploy before testing login.
+- `STATS_PASSWORD_T6`: Onyenankeya's individual dashboard password. Set it as a secret in Production Functions and redeploy before testing login.
 - Existing `STATS_ADMIN_PASSWORD`, `STATS_DASHBOARD_PASSWORD`, or `DASHBOARD_PASSWORD`: owner access; never share the owner password with partners.
 
 Variables must be available to production Functions. A new production deploy is needed after variable changes. Without configured authentication the page stays closed. Owner authentication may work before the individual partner password has been set.

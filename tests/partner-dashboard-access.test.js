@@ -14,6 +14,7 @@ process.env.STATS_PASSWORD_T1 = "test-only-t1-password";
 process.env.STATS_PASSWORD_T3 = "test-only-t3-password";
 process.env.STATS_PASSWORD_T4 = "test-only-t4-password";
 process.env.STATS_PASSWORD_T5 = "test-only-t5-password";
+process.env.STATS_PASSWORD_T6 = "test-only-t6-password";
 process.env.STATS_PASSWORD_ADITYA = "test-only-aditya-password";
 process.env.STATS_PASSWORD_MANUEL = "test-only-manuel-password";
 
@@ -46,9 +47,10 @@ test("T2 password creates only T2 access; admin and legacy logins retain their s
 for (const subject of [
   { code: "t3", name: "Vinod Nampally", campaignId: "89590", campaignUrl: "https://playrainbet.com/twf35cati" },
   { code: "t4", name: "Haffiz Pareed", campaignId: "178627", campaignUrl: "https://playrainbet.com/tmvh9nqaf" },
-  { code: "t5", name: "Rahul Sharma", campaignId: "181157", campaignUrl: "https://playrainbet.com/tgwmh9npi" }
+  { code: "t5", name: "Rahul Sharma", campaignId: "181157", campaignUrl: "https://playrainbet.com/tgwmh9npi" },
+  { code: "t6", name: "Onyenankeya George", campaignId: "181558", campaignUrl: "https://playrainbet.com/tw9inoehu" }
 ]) {
-  const others = ["t1", "t2", "t3", "t4", "t5"].filter(code => code !== subject.code);
+  const others = ["t1", "t2", "t3", "t4", "t5", "t6"].filter(code => code !== subject.code);
   const dashboardPath = `/${subject.code}-dashboard`;
   const password = `test-only-${subject.code}-password`;
 
@@ -129,7 +131,7 @@ test("retired partner credentials and already-issued signed sessions are rejecte
   const signature = crypto.createHmac("sha256", process.env.STATS_SESSION_SECRET).update(payload).digest("base64url");
   const headers = { cookie: `${auth.COOKIE_NAME}=${payload}.${signature}` };
   assert.equal(auth.sessionAccess({ headers }), "");
-  for (const scope of ["admin", "t1", "t2", "t3", "t4", "t5", "manuel", "aditya"]) assert.equal(auth.isAuthorized({ headers }, scope), false);
+  for (const scope of ["admin", "t1", "t2", "t3", "t4", "t5", "t6", "manuel", "aditya"]) assert.equal(auth.isAuthorized({ headers }, scope), false);
   assert.equal((await dashboard(event(null, { headers }))).statusCode, 303);
 
   const oldReturn = await login({ httpMethod: "POST", headers: {}, body: new URLSearchParams({ return: "/aditya-stats1", password: "test-only-admin-password" }).toString() });

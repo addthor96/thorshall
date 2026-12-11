@@ -37,7 +37,8 @@ function startJoin(url, behavior = 'ok') {
 for (const [code, campaignId, destination] of [
   ['t3', '89590', 'https://playrainbet.com/twf35cati'],
   ['t4', '178627', 'https://playrainbet.com/tmvh9nqaf'],
-  ['t5', '181157', 'https://playrainbet.com/tgwmh9npi']
+  ['t5', '181157', 'https://playrainbet.com/tgwmh9npi'],
+  ['t6', '181558', 'https://playrainbet.com/tw9inoehu']
 ]) {
 const landing = fs.readFileSync(path.join(root, `${code}.html`), 'utf8');
 const buttons = [...landing.matchAll(/<a\b[^>]*data-rainbet-link[^>]*>/g)].map(match => {

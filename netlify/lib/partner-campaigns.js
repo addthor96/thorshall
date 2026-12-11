@@ -42,6 +42,14 @@ const partners = Object.freeze({
     landingPath: "/t5",
     dashboardPath: "/t5-dashboard",
     campaignUrl: "https://playrainbet.com/tgwmh9npi"
+  }),
+  t6: Object.freeze({
+    code: "t6",
+    name: "Onyenankeya George",
+    campaignId: "181558",
+    landingPath: "/t6",
+    dashboardPath: "/t6-dashboard",
+    campaignUrl: "https://playrainbet.com/tw9inoehu"
   })
 });
 
