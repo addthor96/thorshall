@@ -40,8 +40,9 @@ export default async function playtest(request) {
   const path = root ? "/index.html" : pathname;
   if (!root && !(path.startsWith("/wolfbound-v20/") && Object.hasOwn(code,path)) &&
       !/^\/wolfbound-v20\/(?:art|moon)\/[a-z0-9_-]+\.(?:webp|ttf|mp3|txt)$/i.test(path)) return fail(404);
+  // Use the raw scene so no hosting wrapper can alter the verified document.
   try {
-    const response = await fetch(origin + (root ? "/" : path), {
+    const response = await fetch(origin + (root ? "/wolfbound-v20/scene.txt" : path), {
       redirect: "error", signal: AbortSignal.timeout(10000)
     });
     if (!response.ok) return fail(response.status === 404 ? 404 : 502);
