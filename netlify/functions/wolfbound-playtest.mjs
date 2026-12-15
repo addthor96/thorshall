@@ -6,7 +6,7 @@ export const config = { path: ["/wolfbound", "/wolfbound/", "/wolfbound-v20/*"] 
 
 const origin = "https://wolfbound-playtest-h9v20.addthor1996.chatgpt.site";
 const code = {
-  "/index.html": "fde15a9659fa12b943bfaf3037b97fc5f91e917bf391a26d6cb6e97958044972",
+  "/index.html": "0afe1ba16e04b0db3dadb67b04ded7d2a473988a5604e46f1e33370ae001d3aa",
   "/wolfbound-v20/awards.css": "9ad4ce177e91c41629b43e9d85c8899858d6a43bd4020f7cfc16c69f34b64f01",
   "/wolfbound-v20/awards.js": "39472138430320878595e22f9b90e9a5132a7f2098bf003882921a0d88401792",
   "/wolfbound-v20/controls.css": "2a845b7889d32a2924a88c469be7b30990c277c35c6580aeaff2e57ef8947ed6",
@@ -16,7 +16,9 @@ const code = {
   "/wolfbound-v20/hunt.css": "39842f54e80079dc9c7b18aa9c983fa9df884c77b173bac7e9a3fd4b9c30932c",
   "/wolfbound-v20/moon-audio.js": "5291b1696ca93b40e27d01e50f2108e71c72ac6f0e979d18f67ce3010e999614",
   "/wolfbound-v20/moon-fight.js": "98685d7fbb2633c874a44f478def970bdf98b6314be752fb9c2cbc0274928c16",
-  "/wolfbound-v20/style.css": "fcb1c275d7fab9c68e3bb4be2738b27ef9fb4561f9d4b27efd283751a1c207ca"
+  "/wolfbound-v20/style.css": "fcb1c275d7fab9c68e3bb4be2738b27ef9fb4561f9d4b27efd283751a1c207ca",
+  "/wolfbound-v20/game-21.js": "7d1faeb2fc84c54eb4a6f06d0ae6823c8624787365f29c3e88615bad5a15eabe",
+  "/wolfbound-v20/moon-fight-21.js": "d2f9c194028cea03d52a639cd1c3b8ac451053fae27de9f18c5cda77efd93ab8"
 };
 const mime = {
   html: "text/html; charset=utf-8", css: "text/css; charset=utf-8",
@@ -42,7 +44,7 @@ export default async function playtest(request) {
       !/^\/wolfbound-v20\/(?:art|moon)\/[a-z0-9_-]+\.(?:webp|ttf|mp3|txt)$/i.test(path)) return fail(404);
   // Use the raw scene so no hosting wrapper can alter the verified document.
   try {
-    const response = await fetch(origin + (root ? "/wolfbound-v20/scene.txt" : path), {
+    const response = await fetch(origin + (root ? "/wolfbound-v20/scene-21.txt" : path), {
       redirect: "error", signal: AbortSignal.timeout(10000)
     });
     if (!response.ok) return fail(response.status === 404 ? 404 : 502);
