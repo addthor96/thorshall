@@ -141,7 +141,7 @@ function findMetricsRecursively(value, depth = 0, seen = new Set()) {
   return null;
 }
 
-function extractMetrics(data) {
+function extractMetrics(data, totalsOnly = false) {
   const candidates = [
     data?.totals?.data?.[0],
     data?.rows?.totals?.data?.[0],
@@ -163,7 +163,7 @@ function extractMetrics(data) {
     raw = null;
   }
 
-  if (!raw) raw = findMetricsRecursively(data);
+  if (!raw && !totalsOnly) raw = findMetricsRecursively(data);
 
   const coreFields = ["wager", "deposits_sum", "visits_count", "registrations_count"];
   if (!raw || !coreFields.every((field) => Object.prototype.hasOwnProperty.call(raw, field))) {
@@ -265,7 +265,7 @@ async function requestWithRateLimitRetry(url, authorization, timeoutMs) {
   throw new Error("Rainbet API request failed.");
 }
 
-async function fetchReport({ token, campaignId = null, timeoutMs = 15000 }) {
+async function fetchReport({ token, campaignId = null, timeoutMs = 15000, totalsOnly = false }) {
   const candidates = authCandidates(token);
   if (!candidates.length) throw new Error("Missing RAINBET_STATISTIC_TOKEN");
 
@@ -289,7 +289,7 @@ async function fetchReport({ token, campaignId = null, timeoutMs = 15000 }) {
     const { response, data } = await requestWithRateLimitRetry(url, authorization, timeoutMs);
 
     if (response.ok) {
-      return extractMetrics(data);
+      return extractMetrics(data, totalsOnly);
     }
 
     const message =

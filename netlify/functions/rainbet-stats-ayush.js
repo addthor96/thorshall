@@ -1,15 +1,16 @@
 "use strict";
 
+const { privateReport } = require("../lib/private-report");
+
 const { fetchReport, jsonResponse } = require("../lib/rainbet-client");
 const CAMPAIGN_ID = "84509";
 const TTL = 5 * 60 * 1000;
 let cached = null;
 let cachedAt = 0;
 let pending = null;
-const headers = { "Cache-Control": "public, max-age=30, s-maxage=300" };
 
-exports.handler = async function () {
-  if (cached && Date.now() - cachedAt < TTL) return jsonResponse(200, cached, headers);
+exports.handler = privateReport("ayush", async function () {
+  if (cached && Date.now() - cachedAt < TTL) return jsonResponse(200, cached);
   const token = process.env.RAINBET_STATISTIC_TOKEN;
   if (!token) return jsonResponse(503, { ok: false, error: "Statistics temporarily unavailable." });
   try {
@@ -24,8 +25,8 @@ exports.handler = async function () {
         return cached;
       }).finally(() => { pending = null; });
     }
-    return jsonResponse(200, await pending, headers);
+    return jsonResponse(200, await pending);
   } catch (_) {
     return jsonResponse(502, { ok: false, error: "Statistics temporarily unavailable." });
   }
-};
+});

@@ -1,5 +1,7 @@
 "use strict";
 
+const { privateReport } = require("../lib/private-report");
+
 const { extractMetrics, jsonResponse, sleep } = require("../lib/rainbet-client");
 
 const API_URL = "https://portal.rainbetpartners.com/api/customer/v1/partner/report";
@@ -19,10 +21,6 @@ const DEFAULT_COLUMNS = [
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const memoryCache = new Map();
 
-const cacheHeaders = {
-  "Cache-Control": "public, max-age=30, s-maxage=300, stale-while-revalidate=3600",
-  "Netlify-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600"
-};
 
 function authCandidates(token) {
   const cleaned = String(token || "").trim();
@@ -270,10 +268,10 @@ async function fetchManuelReport(token, range) {
   throw new Error("Rainbet API authentication failed.");
 }
 
-exports.handler = async function (event) {
+exports.handler = privateReport("manuel", async function (event) {
   const token = process.env.RAINBET_STATISTIC_TOKEN;
   if (!token) {
-    return jsonResponse(500, { ok: false, error: "Missing RAINBET_STATISTIC_TOKEN" });
+    return jsonResponse(500, { ok: false, error: "Statistics are temporarily unavailable." });
   }
 
   const requested = String(event.queryStringParameters?.range || "all").toLowerCase();
@@ -283,7 +281,7 @@ exports.handler = async function (event) {
 
   const cached = memoryCache.get(range.key);
   if (cached && Date.now() - cached.time < CACHE_TTL_MS) {
-    return jsonResponse(200, { ...cached.payload, cached: true }, cacheHeaders);
+    return jsonResponse(200, { ...cached.payload, cached: true });
   }
 
   try {
@@ -321,13 +319,13 @@ exports.handler = async function (event) {
     };
 
     memoryCache.set(range.key, { time: Date.now(), payload });
-    return jsonResponse(200, payload, cacheHeaders);
+    return jsonResponse(200, payload);
   } catch (error) {
     return jsonResponse(502, {
       ok: false,
       available: false,
       range: range.key,
-      error: error instanceof Error ? error.message : "Statistics are temporarily unavailable."
+      error: "Statistics are temporarily unavailable."
     });
   }
-};
+});

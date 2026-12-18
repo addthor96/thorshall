@@ -1,22 +1,20 @@
 "use strict";
 
+const { privateReport } = require("../lib/private-report");
+
 const { fetchReport, jsonResponse, sleep } = require("../lib/rainbet-client");
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 let memoryCache = null;
 let memoryCacheTime = 0;
 
-const cacheHeaders = {
-  "Cache-Control": "public, max-age=30, s-maxage=300, stale-while-revalidate=3600",
-  "Netlify-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600"
-};
 
 function cachedResponse() {
   if (!memoryCache || Date.now() - memoryCacheTime >= CACHE_TTL_MS) return null;
-  return jsonResponse(200, { ...memoryCache, cached: true }, cacheHeaders);
+  return jsonResponse(200, { ...memoryCache, cached: true });
 }
 
-exports.handler = async function () {
+exports.handler = privateReport("admin", async function () {
   const cached = cachedResponse();
   if (cached) return cached;
 
@@ -25,7 +23,7 @@ exports.handler = async function () {
   if (!token) {
     return jsonResponse(500, {
       ok: false,
-      error: "Missing RAINBET_STATISTIC_TOKEN"
+      error: "Statistics are temporarily unavailable."
     });
   }
 
@@ -42,7 +40,7 @@ exports.handler = async function () {
 
   let overall = null;
   const partners = {};
-  const errors = [];
+
 
   // Rainbet rate-limits simultaneous report requests. Fetch them one at a time.
   try {
@@ -53,8 +51,6 @@ exports.handler = async function () {
       ...(await fetchReport({ token }))
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    errors.push(`overall: ${message}`);
     overall = {
       name: "Overall",
       connected: true,
@@ -87,8 +83,6 @@ exports.handler = async function () {
         ...(await fetchReport({ token, campaignId }))
       };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      errors.push(`${key}: ${message}`);
       partners[key] = {
         name: config.name,
         connected: true,
@@ -104,7 +98,6 @@ exports.handler = async function () {
     available: anyAvailable,
     overall,
     partners,
-    errors: errors.length ? errors : undefined,
     updated: new Date().toISOString()
   };
 
@@ -113,5 +106,5 @@ exports.handler = async function () {
     memoryCacheTime = Date.now();
   }
 
-  return jsonResponse(anyAvailable ? 200 : 502, payload, anyAvailable ? cacheHeaders : {});
-};
+  return jsonResponse(anyAvailable ? 200 : 502, payload);
+});

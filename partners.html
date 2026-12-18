@@ -69,17 +69,18 @@ body{
 <div class="live-summary"><div class="stat-card engraved-box"><span>Total wagered</span><strong id="stat-wager">—</strong></div><div class="stat-card engraved-box cut-top-right"><span>Deposits tracked</span><strong id="stat-deposits">—</strong></div><div class="face-gap"></div><div class="stat-card engraved-box cut-top-left"><span>Visits</span><strong id="stat-visits">—</strong></div><div class="stat-card engraved-box"><span>Registrations</span><strong id="stat-registrations">—</strong></div></div>
 <div class="stats-status-line" id="stats-status" aria-live="polite">Loading live statistics…</div>
 <div class="partner-board"><div class="board-title engraved-box"><h1>Thor's Hall Partner Ledger</h1><div aria-label="What is this ledger?" class="ledger-info-btn" id="ledgerInfoBtn">i</div></div><table class="partner-table"><thead><tr><th>Partner</th><th>Wagered</th><th>Deposits</th><th>Visits</th><th>Registrations</th><th>NGR</th></tr></thead><tbody>
-<tr><td class="partner-name active">Mithra</td><td id="row-wager">—</td><td id="row-deposits">—</td><td id="row-visits">—</td><td id="row-registrations">—</td><td id="row-ngr">—</td></tr>
+<tr id="partner-lock"><td colspan="6"><a style="color:inherit" href="/.netlify/functions/stats-session?return=%2Fpartners">Sign in to view private campaign figures</a></td></tr>
+<tr id="partner-figures" hidden><td class="partner-name active">Mithra</td><td id="row-wager">—</td><td id="row-deposits">—</td><td id="row-visits">—</td><td id="row-registrations">—</td><td id="row-ngr">—</td></tr>
 <tr><td class="partner-name inactive">Manager Network</td><td>Reserved</td><td>Reserved</td><td>Reserved</td><td>Reserved</td><td>Private</td></tr>
 <tr><td class="partner-name inactive">Creator Slot I</td><td>Open</td><td>Open</td><td>Open</td><td>Open</td><td>Open</td></tr><tr><td class="partner-name inactive">Creator Slot II</td><td>Open</td><td>Open</td><td>Open</td><td>Open</td><td>Open</td></tr><tr><td class="partner-name inactive">Creator Slot III</td><td>Open</td><td>Open</td><td>Open</td><td>Open</td><td>Open</td></tr><tr><td class="partner-name inactive">Creator Slot IV</td><td>Open</td><td>Open</td><td>Open</td><td>Open</td><td>Open</td></tr><tr><td class="partner-name inactive">Creator Slot V</td><td>Open</td><td>Open</td><td>Open</td><td>Open</td><td>Open</td></tr><tr><td class="partner-name inactive">Creator Slot VI</td><td>Open</td><td>Open</td><td>Open</td><td>Open</td><td>Open</td></tr>
 </tbody></table></div>
-<div class="wall-note engraved-box">Public partner rows are only shown for creators or managers who agree to be listed.</div>
+<div class="wall-note engraved-box">Campaign figures are available to authorized viewers only.</div>
 <div class="wall-actions"><a class="btn" href="/creators">Apply as Creator</a><a class="btn" href="/creators">Creator Program</a><a class="btn manager-red" href="/managers">Manager Program</a></div>
 </div>
 <div class="footer-note">18+ only. Gamble responsibly. <a href="/affiliate-disclosure">Affiliate Disclosure</a> · <a href="/creators">Creator Partnerships</a></div>
 </section>
 </div>
-<div aria-hidden="true" class="ledger-popup" id="ledgerPopup" role="note"><strong>What is this ledger?</strong><p>This ledger shows tracked Thor's Hall partner activity where public data is available.</p><p><strong>Wagered</strong> = total amount wagered by tracked users.</p><p><strong>Deposits</strong> = total deposits tracked through the partner link.</p><p><strong>Visits</strong> = users who visited through the tracked campaign.</p><p><strong>Registrations</strong> = accounts created through the tracked campaign.</p><p><strong>NGR</strong> = net gaming revenue after wins, bonuses, and adjustments where available.</p><p>This ledger shows tracked all-time activity, not monthly payout amounts. Creator payouts are calculated from Thor's Hall's final received affiliate commission for the payout period, not directly from the public NGR total shown here.</p><p>Some rows may be private, reserved, or waiting for activity. Public partner rows are only shown when the creator or manager agrees to be listed.</p></div>
+<div aria-hidden="true" class="ledger-popup" id="ledgerPopup" role="note"><strong>What is this ledger?</strong><p>The totals above the ledger show combined activity. Individual figures require a sign-in.</p><p><strong>Wagered</strong> = total amount wagered by tracked users.</p><p><strong>Deposits</strong> = total deposits tracked through the partner link.</p><p><strong>Visits</strong> = users who visited through the tracked campaign.</p><p><strong>Registrations</strong> = accounts created through the tracked campaign.</p><p><strong>NGR</strong> = net gaming revenue after wins, bonuses, and adjustments where available.</p><p>This ledger shows tracked all-time activity, not monthly payout amounts. Partner payments depend on the affiliate commission Thor’s Hall receives for the campaign and the agreed split.</p><p>Some rows may be private, reserved, or waiting for activity. </p></div>
 <script>
 (async function(){
   const set=(id,value)=>{const element=document.getElementById(id);if(element)element.textContent=value};
@@ -88,17 +89,30 @@ body{
   const validNumber=value=>value!==null&&value!==undefined&&Number.isFinite(Number(value));
   const money=value=>validNumber(value)?'$'+Number(value).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
   const count=value=>validNumber(value)?Number(value).toLocaleString('en-US',{maximumFractionDigits:0}):'—';
+  async function ownReport(){
+    const row=document.getElementById('partner-figures');
+    const lock=document.getElementById('partner-lock');
+    const hide=()=>{row.hidden=true;lock.hidden=false;row.querySelectorAll('[id]').forEach(cell=>cell.textContent='—')};
+    window.addEventListener('pagehide',hide);
+    try{
+      const response=await fetch('/.netlify/functions/rainbet-stats-mithra-range?range=all',{cache:'no-store'});
+      if(!response.ok)return;
+      const mithra=(await response.json()).partners?.mithra;
+      if(!mithra?.available)return;
+      set('row-wager',money(mithra.wager));set('row-deposits',money(mithra.deposits));
+      set('row-visits',count(mithra.visits));set('row-registrations',count(mithra.registrations));
+      set('row-ngr',money(mithra.ngr));lock.hidden=true;row.hidden=false;
+    }catch{hide()}
+  }
+  ownReport();
   try{
-    const response=await fetch('/.netlify/functions/rainbet-stats-partners');
-    const data=await response.json().catch(()=>null);
-    if(!response.ok||!data)throw new Error(data?.details||data?.error||'Live statistics request failed.');
-    const overall=data.overall||{};const mithra=data.partners?.mithra||{};let sectionsLoaded=0;
-    if(overall.available){set('stat-wager',money(overall.wager));set('stat-deposits',money(overall.deposits));set('stat-visits',count(overall.visits));set('stat-registrations',count(overall.registrations));sectionsLoaded+=1}
-    if(mithra.available){set('row-wager',money(mithra.wager));set('row-deposits',money(mithra.deposits));set('row-visits',count(mithra.visits));set('row-registrations',count(mithra.registrations));set('row-ngr',money(mithra.ngr??mithra.casinoNgr));sectionsLoaded+=1}
-    if(!sectionsLoaded)throw new Error('Rainbet returned no available statistics.');
-    const refreshed=data.updated?new Date(data.updated):null;const timeText=refreshed&&!Number.isNaN(refreshed.getTime())?refreshed.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'just now';
-    if(sectionsLoaded===2)setStatus('Live Rainbet statistics refreshed '+timeText+'.');else setStatus('Live totals refreshed '+timeText+'. One partner row is temporarily delayed.');
-  }catch(error){setStatus('Live Rainbet statistics are temporarily unavailable. Please check again shortly.',true);console.error("Thor's Hall partner stats error:",error)}
+    const response=await fetch('/.netlify/functions/rainbet-stats',{cache:'no-store'});
+    const overall=await response.json();
+    if(!response.ok||!overall.available)throw new Error();
+    set('stat-wager',money(overall.wager));set('stat-deposits',money(overall.deposits));
+    set('stat-visits',count(overall.visits));set('stat-registrations',count(overall.registrations));
+    setStatus('Site totals updated '+new Date(overall.updated).toLocaleString()+'.');
+  }catch{setStatus('Live totals are temporarily unavailable.',true)}
 })();
 </script>
 <script>

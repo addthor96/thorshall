@@ -222,6 +222,10 @@
 
         try{
           const response = await fetch('/.netlify/functions/rainbet-stats-radhika-range?range=' + encodeURIComponent(selectedRange), {cache:'no-store'});
+          if (response.status === 401) {
+            window.location.replace('/.netlify/functions/stats-session?return=%2Fradhika-stats1');
+            return;
+          }
           const data = await response.json().catch(() => null);
 
           if(!response.ok || !data){

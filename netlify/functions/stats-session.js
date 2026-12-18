@@ -17,6 +17,8 @@ const RETURN_ACCESS = new Map([
   ["/piyush-stats1", "piyush"],
   ["/radhika-stats1", "radhika"],
   ["/arshan-stats1", "arshan"],
+  ["/partners", "mithra"],
+  ["/ayush", "ayush"],
   ...Object.values(partners).map(partner => [partner.dashboardPath, partner.code])
 ]);
 
