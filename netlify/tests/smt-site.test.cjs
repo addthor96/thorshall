@@ -95,7 +95,7 @@ test('7smt owner opens a single UTC month-to-date USD report scoped to 999999990
   a.equal(q.get('from'),'2026-12-01T00:00:00.000Z');a.equal(q.get('to'),new Date(ms).toISOString());
   clean(url.href);
 });
-test('queries on both dashboard routes preserve authentication and strip arbitrary tracking parameters',async t=>{
+test('queries on both dashboard routes preserve authentication and ignore tracking parameters without a self-redirect',async t=>{
   const f=fixture(t);
   await f.hit(admin,f.owner);
   const password=await passwordFor(f);
@@ -104,12 +104,7 @@ test('queries on both dashboard routes preserve authentication and strip arbitra
     const plain=await f.hit(path,cookie),body=await plain.text();
     if(path===dashboard&&cookie){surface(body,true);a.match(body,/Tracked visits/)}
     for(const query of ['?utm_source=chatgpt.com','?campaign_id=89073&return=https%3A%2F%2Fexample.invalid&x=1&x=2']){
-      let r=await f.hit(path+query,cookie);
-      if([302,303].includes(r.status)&&r.headers.get('location')!==plain.headers.get('location')){
-        const target=new URL(r.headers.get('location'),base);
-        a.equal(target.href,base+path);
-        r=await f.hit(target.pathname,cookie);
-      }
+      const r=await f.hit(path+query,cookie);
       a.equal(r.status,plain.status);a.equal(r.headers.get('location'),plain.headers.get('location'));
       a.ok((await r.text())===body,'query changed the response');
     }
@@ -234,7 +229,13 @@ test('a missing or invalid private campaign binding cannot fall back to account 
 test('private pages normalize alternate links and reject posts with extra parameters',async t=>{
   const f=fixture(t);
   for(const path of [admin,dashboard]){
-    for(const url of ['https://www.thorshall.gg'+path,base+path+'/?utm_source=chatgpt.com']){
+    const tagged=await f.hit(path+'/?utm_source=chatgpt.com');
+    if(path===dashboard){
+      a.equal(tagged.status,200);a.equal(tagged.headers.get('location'),null);
+    }else{
+      a.equal(tagged.status,303);a.equal(tagged.headers.get('location'),'/.netlify/functions/stats-session?return=%2Fadmin%2F7smt');
+    }
+    for(const url of ['https://www.thorshall.gg'+path]){
       const res=await site.handle(new Request(url),{production:true,env:process.env});
       a.equal(res.status,303);a.equal(new URL(res.headers.get('location'),base).href,base+path);
     }

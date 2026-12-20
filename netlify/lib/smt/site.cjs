@@ -35,7 +35,7 @@ function login(failed=false){
     ${form('login')}<label for="key">Dashboard password</label>
     <input type="password" id="key" name="password" autocomplete="current-password" required>
     <button class="primary">Sign in</button></form>
-    <small>Read-only access · Four-hour session</small></main>`,failed?401:200);
+    <small>Read-only dashboard · Four-hour session</small></main>`,failed?401:200);
 }
 function exportButton(){
   return `${form('snapshot')}<button>Download partner snapshot</button></form>`;
@@ -193,9 +193,9 @@ async function handle(request,options){
     const read=request.method==='GET'||request.method==='HEAD';
     if(read&&url.origin==='https://www.thorshall.gg')return back(null,ORIGIN+path);
     if(url.origin!==ORIGIN)return stop();
-    // Strip appended link tags before authenticating. Redirect only to an
-    // allowlisted local path. No query can change the campaign or return URL.
-    if(url.search)return read?back(null,path):stop(400);
+    // Ignore URL parameters. A redirect to the same path can preserve the
+    // original query at the edge. Only form bodies may select admin actions.
+    if(url.search&&!read)return stop(400);
     const admin=path===ADMIN, post=request.method==='POST';
     if(!post&&request.method!=='GET'&&request.method!=='HEAD')return stop(405);
     if(post&&request.headers.get('origin')!==ORIGIN)return stop(403);
