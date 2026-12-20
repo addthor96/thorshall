@@ -12,6 +12,7 @@ const { partners, getPartner } = require("../lib/partner-campaigns");
 
 const RETURN_ACCESS = new Map([
   ["/admin", "admin"],
+  ["/admin/7smt", "admin"],
   ["/admin?view=hunts", "admin"],
   ["/manuel-stats1", "manuel"],
   ["/piyush-stats1", "piyush"],
@@ -65,7 +66,7 @@ function escapeHtml(value) {
 function loginPage(returnTo, access, message = "") {
   const notice = message ? `<p class="notice">${escapeHtml(message)}</p>` : "";
   const label = displayName(access);
-  const ownerHub = returnTo === "/admin" || returnTo === "/admin?view=hunts";
+  const ownerHub = returnTo === "/admin" || returnTo === "/admin/7smt" || returnTo === "/admin?view=hunts";
   const title = ownerHub ? "Thor's Hall Admin" : `Private ${escapeHtml(label)} Statistics`;
   const heading = ownerHub ? "Admin sign-in" : `Private ${escapeHtml(label)} statistics`;
   const description = ownerHub ? "Enter your owner password to manage partners, campaigns, payment records and bonus hunts." : "Enter the password assigned to this statistics page.";

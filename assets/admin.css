@@ -165,8 +165,8 @@ body.admin-workspace::before{display:none}
   .workspace-top{grid-template-columns:280px minmax(0,1fr);gap:17px}
   .tools-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .tool-card{min-height:105px;gap:12px;padding:15px}
-  .tool-card:last-child{grid-column:1/-1;flex-direction:row;align-items:center;min-height:77px}
-  .tool-card:last-child .tool-arrow{position:static;margin-left:auto}
+  .tool-card:last-child:nth-child(odd){grid-column:1/-1;flex-direction:row;align-items:center;min-height:77px}
+  .tool-card:last-child:nth-child(odd) .tool-arrow{position:static;margin-left:auto}
 }
 @media(max-width:800px){
   .admin-workspace .shell{width:calc(100% - 36px)}
@@ -189,7 +189,7 @@ body.admin-workspace::before{display:none}
   .giveaway-counter{padding:0}
   .giveaway-history-details{margin-top:15px}
   .tools-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .tool-card:last-child{grid-column:auto;flex-direction:column;align-items:flex-start;min-height:105px}
+  .tool-card:last-child:nth-child(odd){grid-column:auto;flex-direction:column;align-items:flex-start;min-height:105px}
 }
 @media(max-width:650px){
   .admin-workspace .shell{width:calc(100% - 28px)}
@@ -207,7 +207,7 @@ body.admin-workspace::before{display:none}
   .admin-shell h2,.admin-shell .panel h2{font-size:17px}
   .tools-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:0}
   .tool-card{border-radius:9px;padding:14px 11px;gap:10px}
-  .tool-card:last-child{grid-column:1/-1;flex-direction:row;align-items:center;min-height:77px}
+  .tool-card:last-child:nth-child(odd){grid-column:1/-1;flex-direction:row;align-items:center;min-height:77px}
   .tool-card strong{font-size:12px}
   .tool-card p{font-size:10px;line-height:1.5}
   .tool-icon{width:27px;height:27px}

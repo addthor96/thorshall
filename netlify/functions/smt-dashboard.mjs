@@ -1,0 +1,11 @@
+import {getStore} from '@netlify/blobs';
+import storage from '../lib/smt/storage.cjs';
+import site from '../lib/smt/site.cjs';
+
+export const config={path:['/7smt-dashboard','/admin/7smt'],
+  rateLimit:{windowLimit:30,windowSize:60,aggregateBy:['ip','domain']}};
+export default async function handler(request,context){
+  const options={env:process.env,production:(context?.deploy?.context||process.env.CONTEXT)==='production',
+    connect:()=>storage.openStore(getStore)};
+  return site.handle(request,options);
+}
