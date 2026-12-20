@@ -12,6 +12,9 @@ const FIELDS = new Map([
 const OPTIONAL = new Set(['depositing_players_count', 'ngr', 'sb_ngr', 'ggr', 'first_deposits_count']);
 const ALIAS = new Map([['ftd_count','first_deposits_count'], ['casino_ggr','ggr'], ['casino_ngr','ngr']]);
 const COUNT = new Set(['visits','registrations','ftd','depositors']);
+// Distinct from a numeric report (including all zeroes) and from the null
+// request-retry signal. Never pass this marker to the financial ledger.
+const NO_TOTALS = Symbol('no totals');
 const isRecord = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 // Only these identifiers can reach the admin report. Never store a response
 // body, upstream error string, URL, credentials or client exception.
@@ -24,7 +27,8 @@ const ISSUES = Object.freeze({
   json: 'The reporting service returned an unreadable report instead of valid JSON.',
   upstream: 'The API returned an error or an unfinished report. Try again later.',
   empty: 'The API returned an empty report. No financial totals were confirmed.',
-  totals: 'The API response did not include a single set of campaign totals.',
+  disappeared: 'The API returned no totals for a period with saved figures. Review the last report and refresh again before settlement.',
+  totals: 'The API response contained missing or inconsistent totals. No figures were saved.',
   campaign: 'The report did not match the selected campaign.',
   dates: 'The report dates could not be verified against the requested UTC period.',
   currency: 'The report currency did not match USD.',
@@ -185,7 +189,7 @@ function metricValue(raw, field) {
 }
 
 function parseTotals(data, campaignId, bounds) {
-  const candidates = [];
+  const candidates = [], envelopes = [];
   function examine(obj) {
     noError(obj);
     // Some responses omit the requested interval. Any echoed bounds must
@@ -213,6 +217,7 @@ function parseTotals(data, campaignId, bounds) {
   }
   function visit(obj) {
     examine(obj);
+    envelopes.push(obj);
     for (const key of ['totals','summary']) {
       if (Object.hasOwn(obj,key)) candidates.push(obj[key]);
     }
@@ -226,17 +231,39 @@ function parseTotals(data, campaignId, bounds) {
     }
   }
   visit(data);
-  if (!candidates.length && Array.isArray(data.rows) && !data.rows.length && data.total_count === '0') {
-    throw new ReportError('empty');
-  }
-  requireThat(candidates.length === 1,'totals');
+  requireThat(candidates.length <= 1,'totals');
   let raw = candidates[0];
   if (isRecord(raw) && Object.hasOwn(raw,'data')) {
     examine(raw);
+    envelopes.push(raw);
     requireThat(!Object.keys(raw).some(key => FIELDS.has(key) || ALIAS.has(key)));
     raw = raw.data;
   }
-  if (Array.isArray(raw) && !raw.length) throw new ReportError('empty');
+  if (!candidates.length || (Array.isArray(raw) && !raw.length)) {
+    // An empty totals array or an explicitly zero-length result confirms
+    // that the service responded. Neither confirms a single metric value.
+    let emptyRows = false, zeroCount = false;
+    for (const obj of envelopes) {
+      for (const part of [obj,obj.meta,obj.pagination,obj.meta?.pagination]) {
+        if (!isRecord(part)) continue;
+        noError(part);
+        requireThat(!part.message && !Object.keys(part).some(k=>FIELDS.has(k)||ALIAS.has(k)),'totals');
+        for (const key of ['count','total_count','total']) {
+          if (!Object.hasOwn(part,key)) continue;
+          requireThat(typeof part[key]==='string' && /^0(?:\.0+)?$/.test(part[key]),'totals');
+          zeroCount = true;
+        }
+      }
+      for (const key of ['rows','data','result']) {
+        const child = obj[key];
+        if (!Object.hasOwn(obj,key) || isRecord(child)) continue;
+        requireThat(Array.isArray(child) && !child.length,'totals');
+        emptyRows = true;
+      }
+    }
+    requireThat(candidates.length === 1 || (emptyRows && zeroCount),'totals');
+    return NO_TOTALS;
+  }
   if (Array.isArray(raw) && raw.length === 1) raw = raw[0];
   const metrics = {};
   function collect(key,val) {
@@ -368,6 +395,7 @@ async function readDirect({token,campaignId,from,to} = {}, transport = global.fe
         throw new ReportError('json');
       }
       const metrics = parseTotals(data, String(campaignId), bounds);
+      if (metrics === NO_TOTALS) return NO_TOTALS;
       for (const key of omitted) metrics[FIELDS.get(key)] = null;
       return metrics;
     });
@@ -376,4 +404,4 @@ async function readDirect({token,campaignId,from,to} = {}, transport = global.fe
   throw new ReportError('upstream');
 }
 
-module.exports = {readDirect, issueCode, issueText};
+module.exports = {readDirect, issueCode, issueText, NO_TOTALS, ReportError};

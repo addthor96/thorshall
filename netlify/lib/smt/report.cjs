@@ -153,7 +153,7 @@ function metrics(list){
 function moneyTable(r,management){
   const shown=r.confirmed;
   const checking=management&&r.key.endsWith('-mtd');
-  const headline=shown!=null?cash(shown):checking?'Trial not started':'Pending settlement';
+  const headline=shown!=null?cash(shown):checking||r.status==='inactive'?'Trial not started':'Pending settlement';
   const owed=r.remaining!=null&&L.cents(r.remaining)<0n;
   const caption=shown!=null?'Confirmed earnings':'Partner earnings';
   const state={inactive:'Pre-launch',confirmed:'Confirmed',paid:'Paid',pending:r.closed?'Month closed':'In progress',closed:'Settled',review:'In review',partial:'Partly paid'}[r.status];
@@ -169,6 +169,7 @@ function moneyTable(r,management){
     ${checking?`<a class="awaiting trial-link" href="#trial">${icon('calendar')}Set trial dates ${icon('arrow')}</a>`:paymentInfo}</section>`
 }
 function reportHistory(r){
+  if(r.checkedAt)return `<div class="history panel nohistory">${icon('clock')}Last checked<span>${date(r.checkedAt,{day:'numeric',month:'short',year:'numeric'})} · ${formatTime(r.checkedAt)} UTC</span></div>`;
   if(!r.snapshots.length)return `<div class="history panel nohistory">${icon('history')}Report history<span>No reports yet</span></div>`;
   const records=r.snapshots.slice().reverse().map(s=>{
     const close=Date.parse(s.to),atMidnight=s.to.endsWith('T00:00:00.000Z');
@@ -181,12 +182,14 @@ function reportHistory(r){
 }
 // A display row never enters the reporting ledger. Missing fields stay null
 // until a source supplies a value, including an explicit numeric zero.
-function emptyPeriod(data){
-  const at=data.asOf||L.iso(Date.now()), period=data.awaiting;
+function emptyPeriod(data,period=data.awaiting){
+  const at=data.asOf||L.iso(Date.now()), inactive=data.offline||period?.key?.endsWith('-mtd');
   return {key:period?.key||at.slice(0,7)+'-overview',from:period?.from||at,to:period?.to||at,
-    depositors:null,snapshots:[],payments:[],
-    source:data.offline?'Reporting inactive':'No API report yet',status:data.offline?'inactive':'pending',
-    note:'Earnings are confirmed after the monthly statement is reviewed.',confirmed:null,paid:null,remaining:null};
+    depositors:null,snapshots:[],payments:[],checkedAt:period?.checkedAt,
+    source:period?.checkedAt?'Rainbet API · No totals yet':data.offline?'Reporting inactive':'No API report yet',
+    status:inactive?'inactive':'pending',closed:period&&Date.parse(at)>=L.bounds(period.from.slice(0,7))[1],
+    note:inactive?'Pre-launch figures are excluded from the trial settlement.':'Earnings are confirmed after the monthly statement is reviewed.',
+    confirmed:null,paid:null,remaining:null};
 }
 function renderPeriod(r,rows,config,demo,showCampaignId,management){
   const m=r.snapshots.at(-1)??{};
@@ -228,7 +231,8 @@ function renderPeriod(r,rows,config,demo,showCampaignId,management){
   </article>`
 }
 function renderPeriods(data,{showCampaignId=false,management=false}={}){
-  const rows=data.awaiting||!data.rows.length?[emptyPeriod(data),...data.rows]:data.rows;
+  const rows=[...data.rows,...(data.emptyPeriods||[]).map(p=>emptyPeriod(data,p))].sort((a,b)=>b.from.localeCompare(a.from));
+  if(data.awaiting||!rows.length)rows.unshift(emptyPeriod(data));
   return [...rows].reverse().map(r=>renderPeriod(r,rows,data.config,data.demo,showCampaignId&&!management,management)).join('');
 }
 function render(data,{snapshot=false,showCampaignId=false,signOut=''}={}){

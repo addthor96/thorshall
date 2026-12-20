@@ -41,7 +41,7 @@ function login(failed=false){
     ${form('login')}<label for="key">Dashboard password</label>
     <input type="password" id="key" name="password" autocomplete="current-password" required>
     <button class="primary">Sign in</button></form>
-    <small>Viewer sessions last four hours.</small></main>`,failed?401:200);
+    <small>Report times are in UTC. Viewer sessions last four hours.</small></main>`,failed?401:200);
 }
 async function parse(request){
   if(!/^application\/x-www-form-urlencoded(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')||'')||
@@ -184,7 +184,7 @@ async function handle(request,options){
         if(f.action==='sync')await app.sync(f.month);
         else if(['settle','pay'].includes(f.action))await app.account(f.action,{...f,verified:f.verified==='yes'});
         else return stop(400);
-        return back(null,ADMIN+(f.action==='sync'?'':'#statements'));
+        return back(null,ADMIN+(f.action==='sync'?(f.fromChecks==='1'?'#checks':''):'#statements'));
       }catch(error){
         if(error instanceof RecordedFailure)return back(null,ADMIN+'#checks');
         return notice(f.action==='sync'?'Could not update this period. Check the selected month and campaign dates. Saved figures are retained.':
@@ -193,7 +193,8 @@ async function handle(request,options){
     let db=app?await app.read():null;
     const month=L.iso(now).slice(0,7);
     // Only the signed-in owner or the scheduler can initiate a provider read.
-    if(admin&&request.method==='GET'&&app&&now-(db.attempts[month]?.time||0)>15*60000&&
+    // Retry a legacy empty-result failure once under the corrected parser.
+    if(admin&&request.method==='GET'&&app&&(db.attempts[month]?.issue==='empty'||now-(db.attempts[month]?.time||0)>15*60000)&&
        L.plan(db.config,month).some(p=>Date.parse(p.from)<now)){
       try{await app.sync(month)}catch{/* show last verified totals and warning */}
       db=await app.read();

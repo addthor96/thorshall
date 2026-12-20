@@ -355,6 +355,48 @@ test('a failed refresh saves only its category, stays private, and clears on rec
   a.match(restored,/\$0\.00/);
 });
 
+test('an empty pre-launch check clears the old warning, uses the real timestamp and creates no financial rows',async t=>{
+  const f=fixture(t),store=configured();
+  let now=ms,reply={rows:{totals:{data:[]}}},calls=0;
+  const options={production:true,env:process.env,clock:()=>now,connect:()=>store,
+    transport:async()=>{calls++;return Response.json(reply)}};
+  const open=(route,fields)=>site.handle(new Request(base+route,{
+    method:fields?'POST':'GET',headers:{cookie:f.owner,origin:base},body:fields?new URLSearchParams(fields):undefined
+  }),options);
+  const path='reports/smt-999999990-check';
+  await store.update(path,()=>({schema:1,scope:'smt-999999990-check',revision:1,rows:{},
+    config:{name:'SoccerMatchToday',id:'999999990',start:null,checking:true,continued:false},
+    attempts:{'2026-12':{time:ms-1000,ok:false,issue:'empty'}}}));
+  const management=await (await open(admin)).text();
+  clean(management);surface(management);
+  a.equal(calls,1);
+  a.match(management,/Rainbet API responded/);
+  a.match(management,/No totals yet for this period/);
+  a.doesNotMatch(management,/Could not refresh|Reporting inactive|Download partner snapshot|name="amount"|\$0\.00/);
+  const doc=await store.get(path);
+  a.deepEqual(doc.rows,{});
+  a.deepEqual(doc.attempts['2026-12'],{time:ms,ok:true,emptyKeys:['2026-12-mtd']});
+  now+=120000;
+  const report=await (await open(dashboard)).text();
+  surface(report,true);clean(report);
+  a.match(report,/10:15 UTC/);a.match(report,/No totals yet/);
+  a.match(report,/Tracked visits<\/dt><dd class="">—/);
+  a.doesNotMatch(report,/10:17 UTC|Reporting inactive|failed|unavailable\. No figures|\$0\.00|View only|>Admin<|fromChecks/);
+  a.equal((await open(admin,{action:'snapshot'})).status,409);
+  await open(admin);a.equal(calls,1);
+  const refresh={action:'sync',month:'2026-12',fromChecks:'1'};
+  const result=await open(admin,refresh);
+  a.equal(result.headers.get('location'),admin+'#checks');
+  a.deepEqual((await store.get(path)).rows,{});
+  reply={totals:{visits_count:0,registrations_count:0,deposits_sum:0,wager:0,ngr:0}};
+  now+=60000;await open(admin,refresh);
+  const updated=await (await open(dashboard)).text();
+  a.doesNotMatch(updated,/No totals yet/);
+  a.match(updated,/Tracked visits<\/dt><dd class="">0/);
+  a.match(updated,/Casino NGR<\/dt><dd class="">\$0\.00/);
+  a.match(updated,/Sportsbook NGR<\/dt><dd class="">—/);
+});
+
 test('T7 admin sign-in identifies the destination to the owner',async t=>{
   fixture(t);
   const result=await require('../functions/stats-session').handler({

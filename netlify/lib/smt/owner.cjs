@@ -50,19 +50,23 @@ function trialPanel({cfg,version,form,today,start,locked}){
     <p>These dates control reporting. SoccerMatchToday manages ad placement and geographic restrictions.</p>`);
 }
 
-function dataPanel({db,form,view,canSync,minMonth,maxMonth,failed}){
-  const row=view.rows[0],last=row?.snapshots.at(-1);
-  const state=value=>!last?'Unchecked':value==null?tag('Missing'):tag('Available',true);
+function dataPanel({db,form,hidden,view,canSync,minMonth,maxMonth,failed}){
+  const row=view.rows[0],empty=view.emptyPeriods?.[0];
+  const noTotals=empty&&!view.awaiting&&(!row||empty.from>row.from);
+  const last=noTotals||view.awaiting?null:row?.snapshots.at(-1);
+  const state=value=>noTotals?'No data':!last?'Unchecked':value==null?tag('Missing'):tag('Available',true);
   const issues=failed.map(([month,attempt])=>`<p><strong>${esc(month)} · ${time(attempt.time)}</strong><br>${esc(issueText(attempt.issue))}</p>`).join('');
   return card(`${glyph.pulse}Latest API report`,`
     ${issues}
-    <p>${last?'Figures through '+time(row.to)+'. Zero counts as a reported value.':'No verified report available yet.'}</p>
+    ${noTotals?`<p><strong>Rainbet API responded</strong> · ${time(empty.checkedAt)}</p>
+      <p>No totals yet for this period. Figures will appear when Rainbet reports them.</p>`:
+      `<p>${last?'Figures through '+time(row.to)+'. Zero counts as a reported value.':'No verified report available yet.'}</p>`}
     <dl class="facts">${line('Casino NGR',state(last?.ngr))}${line('Sportsbook NGR',state(last?.sbNgr))}
     ${line('Depositing players',state(row?.depositors))}</dl>`)
   +card(`${glyph.refresh}Refresh a month`,!db?'<p>The reporting token is unavailable. Check the server configuration.</p>':
     !canSync?'<p>Reports will be available once the trial starts.</p>':`
     <p>${db.config.checking?'Only the current month is available before launch. These figures are excluded from settlement.':'Reports refresh automatically. Select a month to check it again.'}</p>
-    ${form('sync')}<label>Report month (UTC)<input type="month" name="month" min="${minMonth}" max="${maxMonth}" value="${maxMonth}" ${minMonth===maxMonth?'readonly':''} required></label>
+    ${form('sync')}${hidden('fromChecks','1')}<label>Report month (UTC)<input type="month" name="month" min="${minMonth}" max="${maxMonth}" value="${maxMonth}" ${minMonth===maxMonth?'readonly':''} required></label>
     <button class="primary">Refresh month</button></form>`);
 }
 

@@ -84,3 +84,52 @@ test('the dashboard uses campaign visits from the correct API periods and reject
   assert.equal(after.refreshFailed, true);
   assert.deepEqual(after.rows, view.rows);
 });
+
+test('trial totals and a new empty renewal remain independent, with no empty-period settlement',async t=>{
+  offline(t);
+  const env={...mockEnv(),SMT_CONTINUE:'yes'},store=memoryStore();
+  let now=Date.parse('2027-02-28T12:00:00Z'), phase='split';
+  const transport=async url=>{
+    const trial=new URL(url).searchParams.get('from').startsWith('2027-02-01');
+    return Response.json(phase==='split'&&!trial||phase==='loss'&&trial?
+      {rows:{totals:{data:[]}}}:
+      {totals:{visits_count:trial?11:0,registrations_count:0,deposits_sum:0,wager:0,ngr:trial?3:0}});
+  };
+  const engine=createEngine({env,store,transport,clock:()=>now});
+  const month='2027-02',trial=month+'-trial',renewal=month+'-renewal';
+  await engine.sync(month);
+  const first=await engine.read(),v=await engine.dashboard(first);
+  assert.deepEqual(Object.keys(first.rows),[trial]);
+  assert.deepEqual(first.attempts[month].emptyKeys,[renewal]);
+  assert.equal(v.awaiting,undefined);
+  assert.equal(v.refreshFailed,false);
+  assert.deepEqual(v.emptyPeriods.map(p=>p.key),[renewal]);
+  const page=render(v);
+  assert.equal((page.match(/id="p-2027-02-renewal"/g)||[]).length,1);
+  assert.match(page,/Rainbet API · No totals yet/);
+  assert.match(page,/Tracked visits<\/dt><dd class="">11/);
+  assert.match(page,/Tracked visits<\/dt><dd class="">—/);
+  now=Date.parse('2027-03-01T01:00:00Z');
+  const settle=(db,key)=>engine.account('settle',{key,revision:String(db.revision),ref:'end-Feb',amount:'12.00',verified:true});
+  await engine.sync(month);
+  const second=await engine.read();
+  await assert.rejects(settle(second,renewal));
+  phase='loss';now+=60000;
+  await assert.rejects(engine.sync(month));
+  const conflict=await engine.read();
+  assert.equal(conflict.attempts[month].issue,'disappeared');
+  assert.deepEqual(conflict.rows,second.rows);
+  await assert.rejects(settle(conflict,trial));
+  phase='complete';now+=60000;
+  await engine.sync(month);
+  const final=await engine.read();
+  assert.equal(final.rows[renewal].history[0].metrics.ngr,'0.00');
+  assert.equal((await engine.dashboard(final)).emptyPeriods,undefined);
+  await settle(final,trial);
+  const saved=await engine.read();
+  phase='loss';now+=60000;
+  await assert.rejects(engine.sync(month));
+  const failed=await engine.read();
+  assert.deepEqual(failed.rows,saved.rows);
+  await assert.rejects(engine.account('pay',{key:trial,revision:String(failed.revision),verified:true,ref:'paid',amount:'12.00'}));
+});

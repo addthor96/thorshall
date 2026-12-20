@@ -34,18 +34,30 @@ function createEngine({env,store,clock=Date.now,transport}){
   }
   async function dashboard(db){
     const view=partner(db);
+    // Show the actual check time, never the time the viewer opened the page.
+    // Rebuild period boundaries from this campaign's server-side plan.
+    const emptyPeriods=[];
+    for(const [month,attempt] of Object.entries(db.attempts)){
+      if(!attempt.ok||!Array.isArray(attempt.emptyKeys)||(checking&&month!==view.asOf.slice(0,7)))continue;
+      const checkedAt=L.iso(attempt.time);
+      for(const p of L.plan(plan,month)){
+        if(!attempt.emptyKeys.includes(p.key)||db.rows[p.key]||p.from>=checkedAt)continue;
+        emptyPeriods.push({key:p.key,from:p.from,to:checkedAt<p.end?checkedAt:p.end,checkedAt});
+      }
+    }
+    if(emptyPeriods.length)view.emptyPeriods=emptyPeriods.sort((a,b)=>b.from.localeCompare(a.from));
     if(plan.checking){
       view.rows=view.rows.filter(row=>row.from.slice(0,7)===view.asOf.slice(0,7));
       for(const row of view.rows){
         row.status='inactive';
         row.note='Pre-launch figures are excluded from the trial settlement.';
       }
-      if(!view.rows.length)view.offline=true;
+      if(!view.rows.length&&!emptyPeriods.length)view.offline=true;
       return view;
     }
     const {asOf}=view;
     const period=L.plan(plan,asOf.slice(0,7)).find(p=>p.from<asOf&&asOf<p.end);
-    if(period&&!view.rows.some(r=>r.key===period.key)){
+    if(period&&![...view.rows,...emptyPeriods].some(r=>r.key===period.key)){
       // Do not display the preceding period's totals before the first report.
       view.awaiting={key:period.key,from:period.from,to:asOf};
     }
@@ -61,8 +73,14 @@ function createEngine({env,store,clock=Date.now,transport}){
       })));
       return await update(db=>{
         if(db.attempts[month]?.time>now)return false;
-        for(const {p,metrics} of data)L.snapshot(db,p,p.to,metrics,source,now);
-        db.attempts[month]={time:now,ok:true};
+        const emptyKeys=data.filter(x=>x.metrics===T.NO_TOTALS).map(x=>x.p.key);
+        // A missing set of previously reported totals cannot replace or
+        // re-confirm a statement. Reject the month before any ledger writes.
+        if(emptyKeys.some(key=>db.rows[key]))throw new T.ReportError('disappeared');
+        for(const {p,metrics} of data){
+          if(metrics!==T.NO_TOTALS)L.snapshot(db,p,p.to,metrics,source,now);
+        }
+        db.attempts[month]={time:now,ok:true,...(emptyKeys.length?{emptyKeys}:{})};
       });
     }catch(error){
       await update(db=>{

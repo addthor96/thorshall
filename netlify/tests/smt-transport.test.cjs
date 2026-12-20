@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readDirect,issueCode,issueText } = require('../lib/smt/transport.cjs');
+const { readDirect,issueCode,issueText,NO_TOTALS } = require('../lib/smt/transport.cjs');
 const opts = { token:'test-only', campaignId:999999990, from:'2026-12-01T00:00:00.000Z', to:'2026-12-20T00:00:00.000Z' };
 const core = { visits_count:9, registrations_count:4, first_deposits_count:1,
   deposits_sum:'58.50', wager:{amount:'2,528.15',currency:'USD'}, ggr:5 };
@@ -95,8 +95,6 @@ test('equivalent UTC instants work, differing values and missing totals remain e
     [200,{...obj,from:'2026-12-01T00:00:00.000001+00:00'},'dates'],
     [200,report({ngr:'1.0000000010'}),'precision'],
     [200,report({wager:null}),'wager'],
-    [200,{rows:[],total_count:0},'empty'],
-    [200,{rows:{totals:{data:[]}}},'empty'],
     [200,{...obj,campaign_id:1},'campaign'],
     [200,{...obj,currency:'EUR'},'currency'],
     [200,{...obj,success:false},'upstream'],
@@ -109,6 +107,36 @@ test('equivalent UTC instants work, differing values and missing totals remain e
   }
   assert.equal(issueCode(new Error('private')),'save');
   assert.doesNotMatch(issueText('private'),/private/);
+});
+
+test('explicitly empty API responses confirm a check without providing any numbers',async()=>{
+  for(const body of [
+    {rows:[],total_count:0},
+    {rows:{totals:{data:[]}}},
+    {totals:[]},
+    {rows:{data:[]},totals:{data:[]}},
+    {data:[],total:'0'},
+    {result:{rows:[],pagination:{total:0}}},
+    {campaign_id:opts.campaignId,from:opts.from,to:opts.to,rows:{data:[],totals:{data:[]}}}
+  ]) assert.equal(await fixture([200,body]).read(),NO_TOTALS);
+  assert.equal(await fixture([422,{error:'Invalid columns'}],[200,{rows:{totals:{data:[]}}}]).read(),NO_TOTALS);
+  const zeros=await fixture([200,{totals:{visits_count:0,registrations_count:0,deposits_sum:0,wager:0,ngr:0}}]).read();
+  assert.equal(zeros.visits,0);assert.equal(zeros.ngr,'0');assert.equal(zeros.sbNgr,null);
+});
+
+test('missing, inconsistent, failed or out-of-scope reports are never clean empty checks',async()=>{
+  const empty={rows:[],total_count:0};
+  for(const body of [
+    {},{rows:[]},{data:{rows:[]}}, {totals:null},{...empty,total:3},
+    {...empty,meta:{pagination:{total:1}}},{...empty,count:false},{...empty,success:false},
+    {...empty,message:'Invalid campaign'},{...empty,visits_count:3},{...empty,totals:{wager:0}},
+    {...empty,rows:[core]},{...empty,result:{rows:[core]}},{...empty,data:{errors:['denied']}},
+    {...empty,campaign_id:1},{...empty,filters:{campaign_ids:[opts.campaignId,1]}},
+    {...empty,status:'pending'},{...empty,scope:'account'},{...empty,currency:'EUR'},
+    {totals:{data:[],error:'denied'}},{totals:{data:[],from:opts.to}},
+    {rows:{totals:{campaign_id:1,data:[]}}},{rows:{totals:{data:[]},data:[core]}},
+    {totals:[],summary:[]},{totals:{data:[],wager:0}}
+  ]) await assert.rejects(fixture([200,body]).read());
 });
 
 test('no column retries on unrelated validation, ambiguous errors, or service failures', async () => {
