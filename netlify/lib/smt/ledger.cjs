@@ -52,7 +52,7 @@ function reads(c,month,now){
   check(periods.length,'No active period for this month. Check the start date and renewal.');
   return periods.map(p=>({...p,to:iso(Math.min(now,Date.parse(p.end)))}))
 }
-function snapshot(db,period,to,data,source,now){
+function snapshot(db,period,to,data,source,now,automatic=false){
   const {key,month,from,end,share}=period;
   const trusted=plan(db.config,month).find(p=>p.key===key);
   check(trusted&&trusted.from===from&&trusted.end===end&&trusted.share===share,'Period does not match this agreement.');
@@ -77,7 +77,14 @@ function snapshot(db,period,to,data,source,now){
   }
   row.checked=iso(now);
   const suspect=Object.values(vals).every(x=>x===0||x==='0.00'||x===null) && source!=='API';
-  row.history.push({to,at:iso(now),metrics:vals,source,suspect});
+  // Keep one rolling automatic point per six hours of an open period.
+  // Never fold a manual snapshot, a month close or a correction into it.
+  const rolling=automatic&&source==='API'&&to<end;
+  const point={to,at:iso(now),metrics:vals,source,suspect,...(rolling?{rolling:true}:{})};
+  const bucket=t=>Math.floor(Date.parse(t)/(6*3600000));
+  if(rolling&&last?.rolling&&last.to<end&&bucket(last.to)===bucket(to)){
+    row.history[row.history.length-1]=point;
+  }else row.history.push(point);
   return true
 }
 // A trial can finish partway through a billing month. Older ledgers allowed

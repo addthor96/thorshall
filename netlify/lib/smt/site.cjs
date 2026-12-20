@@ -28,9 +28,30 @@ function back(cookie,path=PATH){
 const ownerHeaders={...baseHeaders,
   'Content-Security-Policy':baseHeaders['Content-Security-Policy'].replace(styleHash,hash(ownerCss))
 };
-function page(body,status=200,admin=false){
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${admin?'T7 · SoccerMatchToday admin':TITLE} · Thor’s Hall</title><style>${admin?ownerCss:css}</style></head><body>${body}</body></html>`,
-    {status,headers:{...(admin?ownerHeaders:baseHeaders),'Content-Type':'text/html; charset=utf-8'}});
+// Only authenticated report GETs receive this fixed, CSP-pinned script.
+// Read the page after the server's five-minute poll. Never replay a POST,
+// interrupt a form, or fetch the provider directly from a browser.
+const follow=`(()=>{
+  const slot=()=>Math.floor((Date.now()-45000)/300000);
+  const loaded=slot();
+  let dirty=false;
+  document.addEventListener('input',()=>{dirty=true});
+  document.addEventListener('change',()=>{dirty=true});
+  function check(){
+    if(dirty||document.hidden||slot()<=loaded)return;
+    if(document.querySelector('.workspace')&&!['','#overview','#checks'].includes(location.hash))return;
+    if(document.querySelector('details[open],input:focus,textarea:focus,select:focus'))return;
+    location.reload();
+  }
+  document.addEventListener('visibilitychange',check);
+  setInterval(check,15000);
+})();`;
+const followHash=hash(follow);
+function page(body,status=200,admin=false,live=false){
+  const headers={...(admin?ownerHeaders:baseHeaders),'Content-Type':'text/html; charset=utf-8'};
+  if(live)headers['Content-Security-Policy']+=`; script-src 'sha256-${followHash}'`;
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${admin?'T7 · SoccerMatchToday admin':TITLE} · Thor’s Hall</title><style>${admin?ownerCss:css}</style></head><body>${body}${live?'<script>'+follow+'</script>':''}</body></html>`,
+    {status,headers});
 }
 const hidden=(key,value)=>`<input type="hidden" name="${esc(key)}" value="${esc(value)}">`;
 const form=action=>`<form method="post" action="${['login','logout'].includes(action)?PATH:ADMIN}">${hidden('action',action)}`;
@@ -205,15 +226,17 @@ async function handle(request,options){
       return new Response(snapshotPage(view,campaign),{headers:{...baseHeaders,'Content-Type':'text/html; charset=utf-8',
         'Content-Disposition':`attachment; filename="SoccerMatchToday-${L.iso(now).slice(0,10)}.html"`}});
     }
-    if(admin)return page(renderOwner({cfg,view,db,now,form,hidden}),200,true);
+    const live=!!app&&request.method==='GET';
+    if(admin)return page(renderOwner({cfg,view,db,now,form,hidden}),200,true,live);
     const signOut=owner?'<a href="/.netlify/functions/stats-session?logout=1">Sign out</a>':form('logout')+'<button>Sign out</button></form>';
-    return page(render(view,{showCampaignId:true,signOut}));
+    return page(render(view,{showCampaignId:true,signOut}),200,false,live);
   }catch{return stop(503)}
 }
 async function refresh({production,env,connect,clock=Date.now,transport}){
   if(!production)return;
   const store=connect(), {cfg,env:bound}=await state(store,env);
-  if(!cfg.start&&!cfg.digest)return;
+  // Reporting is independent of partner access. Before launch, reportEnv
+  // selects the check-only ledger and cannot start a payable period.
   return createEngine({store,clock,transport,env:reportEnv(bound,cfg)}).syncDue();
 }
 module.exports={handle,refresh};

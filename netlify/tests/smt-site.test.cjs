@@ -321,7 +321,7 @@ test('T7 management has one campaign title, a matching style policy and private 
   a.ok(response.headers.get('content-security-policy').includes("style-src 'sha256-"+digest+"'"));
   a.match(html,/Trial not started/);a.match(html,/Set trial dates/);
   a.match(html,/aria-label="Download partner snapshot"/);
-  a.doesNotMatch(html,/<script|value="pay"|value="settle"/);
+  a.doesNotMatch(html,/value="pay"|value="settle"/);
   for(const page of [await f.hit(dashboard,f.owner),await f.hit(dashboard),await f.hit(admin,f.owner,{action:'snapshot'})]){
     a.equal(page.status,200);
     a.doesNotMatch(await page.text(),/class="workspace|class="pane"|id="jump-|Set trial dates|\.workspace:has|value="sync"/);
@@ -405,4 +405,71 @@ test('T7 admin sign-in identifies the destination to the owner',async t=>{
   a.equal(result.statusCode,200);a.match(result.body,/SoccerMatchToday dashboard/);
   a.match(result.body,/Open dashboard/);a.match(result.body,/name="return" value="\/admin\/7smt"/);
   surface(result.body);clean(result.body);
+});
+
+test('automatic checks run in production before launch with viewer access off',async t=>{
+  const f=fixture(t),store=configured(),key='reports/smt-999999990-check';
+  const {config}=await import('../functions/smt-refresh.mjs');
+  a.equal(config.schedule,'*/5 * * * *');
+  let now=ms,calls=0;
+  const opts={env:process.env,production:true,clock:()=>now,connect:()=>store,transport:async raw=>{
+    const q=new URL(raw).searchParams;
+    a.deepEqual(q.getAll('campaign_ids[]'),['999999990']);
+    a.equal(q.get('from'),'2026-12-01T00:00:00.000Z');
+    a.equal(q.get('to'),new Date(now).toISOString());
+    if(++calls===1)return Response.json({rows:{data:[],totals:{data:[]}}});
+    if(calls===3)return new Response('',{status:429});
+    return Response.json({totals:{visits_count:1,registrations_count:0,wager:0,deposits_sum:0}});
+  }};
+  await site.refresh({...opts,production:false});a.equal(calls,0);
+  const get=async(path,cookie=f.owner)=>site.handle(new Request(base+path,{headers:{cookie}}),opts);
+  await site.refresh(opts);
+  a.deepEqual((await store.get(key)).rows,{});
+  const first=await (await get(admin)).text();
+  a.match(first,/Every 5 minutes/);a.match(first,/Last automatic check<\/dt><dd>[^<]+10:15 UTC/);
+  a.match(first,/No totals yet/);
+  now+=300000;await site.refresh(opts);
+  const page=await (await get(dashboard)).text();
+  a.match(page,/Tracked visits<\/dt><dd class="">1/);
+  a.match(page,/Trial not started/);a.equal(calls,2);
+  const loginPage=await (await get(dashboard,'')).text();
+  a.doesNotMatch(loginPage,/Tracked visits|<script|999999990/);
+  a.equal(await store.get('settings/999999990'),null);
+  now+=300000;await a.rejects(site.refresh(opts),/Scheduled refresh failed/);
+  const previous=await (await get(dashboard)).text();
+  a.match(previous,/Tracked visits<\/dt><dd class="">1/);
+  a.match(previous,/A report update failed/);
+  a.equal((await store.get(key)).attempts['2026-12'].scheduled.ok,false);
+  now+=300000;await site.refresh(opts);
+  const doc=await store.get(key);
+  a.deepEqual(doc.attempts['2026-12'].scheduled,{time:now,ok:true});
+  a.equal(doc.rows['2026-12-mtd'].share,0);a.equal(doc.rows['2026-12-mtd'].history.length,1);
+  a.equal(doc.rows['2026-12-mtd'].history[0].to,new Date(now).toISOString());
+  const scheduledTime=now;now+=60000;
+  const r=await site.handle(new Request(base+admin,{method:'POST',headers:{origin:base,cookie:f.owner},
+    body:new URLSearchParams({action:'sync',month:'2026-12'})}),opts);
+  a.equal(r.status,303);
+  const after=await store.get(key);
+  a.equal(after.attempts['2026-12'].scheduled.time,scheduledTime);
+  a.equal(after.rows['2026-12-mtd'].history.length,2);
+  a.equal(after.config.start,null);
+});
+
+test('only authenticated live reports receive the fixed reload script and CSP hash',async t=>{
+  const f=fixture(t);
+  let fixed;
+  for(const route of [admin,dashboard]){
+    const r=await f.hit(route,f.owner),html=await r.text();
+    const scripts=[...html.matchAll(/<script>([^]*?)<\/script>/g)];
+    a.equal(scripts.length,1);
+    const code=scripts[0][1],policy=r.headers.get('content-security-policy');
+    fixed??=code;a.equal(fixed,code);a.match(code,/location.reload/);
+    a.doesNotMatch(code,/fetch\(|XMLHttpRequest|https?:|999999990|innerHTML|document.cookie/);
+    const digest=require('node:crypto').createHash('sha256').update(code).digest('base64');
+    a.ok(policy.includes("script-src 'sha256-"+digest+"'"));a.doesNotMatch(policy,/unsafe-inline|unsafe-eval/);
+    a.equal((html.match(/<script/gi)||[]).length,1);
+  }
+  for(const r of [await f.hit(dashboard),await f.hit(admin,f.owner,issue),await f.hit(admin,f.owner,{action:'snapshot'})]){
+    a.doesNotMatch(await r.text(),/<script/);
+  }
 });

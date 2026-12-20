@@ -177,7 +177,7 @@ function reportHistory(r){
   });
   return `<details class="history panel" id="history-${esc(r.key)}"><summary>${icon('history')}Report history<span>${records.length} update${records.length===1?'':'s'}</span>${icon('arrow')}</summary>
     <div class="tablewrap" tabindex="0" aria-label="Snapshot totals"><table><thead><tr><th>Through (UTC)</th><th>Source</th><th>Visits</th><th>Registrations</th><th>FTDs</th><th>GGR</th><th>Casino NGR</th><th>Sportsbook NGR</th></tr></thead><tbody>${records.join('')}</tbody></table></div>
-    <p>Each update shows cumulative figures for the selected period.</p>
+    <p>Figures are cumulative. Each six-hour window keeps the latest automatic reading. Manual and closing reports are kept separately.</p>
   </details>`
 }
 // A display row never enters the reporting ledger. Missing fields stay null

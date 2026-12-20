@@ -63,8 +63,13 @@ function createEngine({env,store,clock=Date.now,transport}){
     }
     return view;
   }
-  async function sync(month){
+  async function sync(month,automatic=false){
     const now=clock();
+    function record(db,result){
+      // A manual refresh must never look like a successful scheduler run.
+      const scheduled=automatic?{time:now,ok:result.ok}:db.attempts[month]?.scheduled;
+      db.attempts[month]={time:now,...result,...(scheduled?{scheduled}:{})};
+    }
     L.check(!checking||month===L.iso(now).slice(0,7),'Only the current month is available before launch.');
     const periods=L.reads(plan,month,now);
     try{
@@ -78,23 +83,31 @@ function createEngine({env,store,clock=Date.now,transport}){
         // re-confirm a statement. Reject the month before any ledger writes.
         if(emptyKeys.some(key=>db.rows[key]))throw new T.ReportError('disappeared');
         for(const {p,metrics} of data){
-          if(metrics!==T.NO_TOTALS)L.snapshot(db,p,p.to,metrics,source,now);
+          if(metrics!==T.NO_TOTALS)L.snapshot(db,p,p.to,metrics,source,now,automatic);
         }
-        db.attempts[month]={time:now,ok:true,...(emptyKeys.length?{emptyKeys}:{})};
+        record(db,{ok:true,...(emptyKeys.length?{emptyKeys}:{})});
       });
     }catch(error){
       await update(db=>{
         if(db.attempts[month]?.time>now)return false;
-        db.attempts[month]={time:now,ok:false,issue:T.issueCode(error)};
+        record(db,{ok:false,issue:T.issueCode(error)});
       });
       throw new RecordedFailure('Update unavailable. Last successful report retained.');
     }
   }
   async function syncDue(){
     const now=clock(), month=L.iso(now).slice(0,7);
-    const due=(checking?[month]:[month,L.iso(L.bounds(month)[0]-1).slice(0,7)]).filter(m=>
-      L.plan(plan,m).some(p=>Date.parse(p.from)<now));
-    const updates=await Promise.allSettled(due.map(sync));
+    const db=await read();
+    const due=(checking?[month]:[month,L.iso(L.bounds(month)[0]-1).slice(0,7)]).filter(m=>{
+      const periods=L.plan(plan,m).filter(p=>Date.parse(p.from)<now);
+      if(!periods.length)return false;
+      // Fetch a final period immediately after close, then recheck closed
+      // months on the previous six-hour cadence for statement corrections.
+      const last=db.attempts[m];
+      return !last?.ok || periods.some(p=>Date.parse(p.end)>last.time) ||
+        now-last.time>=6*3600000;
+    });
+    const updates=await Promise.allSettled(due.map(m=>sync(m,true)));
     L.check(updates.every(u=>u.status==='fulfilled'),'Scheduled refresh failed.');
     return due;
   }

@@ -34,6 +34,27 @@ test('SoccerMatchToday binds the campaign, rejects substitutions and requires ex
   ]) assert.throws(() => settings({...env, ...other}));
 });
 
+test('scheduled reads roll open samples forward and keep manual and closing reports',async t=>{
+  offline(t);
+  const env=mockEnv(),store=memoryStore();
+  let now=Date.parse('2027-01-31T17:50:00Z'),visits=0;
+  const engine=createEngine({env,store,clock:()=>now,transport:async()=>Response.json({
+    totals:{visits_count:++visits,registrations_count:0,wager:0,deposits_sum:0}})});
+  const history=async()=>(await engine.read()).rows['2027-01-trial'].history;
+  await engine.syncDue();now+=300000;await engine.syncDue();
+  assert.deepEqual((await history()).map(x=>x.metrics.visits),[2]);
+  now+=300000;await engine.syncDue();now+=60000;await engine.sync('2027-01');
+  now+=240000;await engine.syncDue();
+  assert.deepEqual((await history()).map(x=>x.metrics.visits),[2,3,4,5]);
+  now=Date.parse('2027-02-01T00:00:01Z');await engine.syncDue();
+  const closed=await history();
+  assert.equal(closed.length,5);assert.equal(closed.at(-1).to,'2027-02-01T00:00:00.000Z');
+  now+=300000;assert.deepEqual(await engine.syncDue(),['2027-02']);
+  assert.deepEqual(await history(),closed);
+  now+=6*3600000;assert.deepEqual(await engine.syncDue(),['2027-02','2027-01']);
+  assert.deepEqual((await history()).slice(0,-1),closed);
+});
+
 test('the dashboard uses campaign visits from the correct API periods and rejects other campaigns', async t => {
   offline(t);
   const env = {...mockEnv(), SMT_CAMPAIGN_ID:id};
