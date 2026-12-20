@@ -30,6 +30,11 @@ const ISSUES = Object.freeze({
   disappeared: 'The API returned no totals for a period with saved figures. Review the last report and refresh again before settlement.',
   totals: 'The API response contained missing or inconsistent totals. No figures were saved.',
   campaign: 'The report did not match the selected campaign.',
+  unscoped: 'The report did not identify a campaign. No account totals were used.',
+  page: 'The report is split across pages. A complete campaign report is required.',
+  grouping: 'Expected one summary row per campaign. The API returned additional groups.',
+  cells: 'A report row contained missing or duplicate column names.',
+  mismatch: 'The campaign row and the report totals disagree. The last verified figures were retained.',
   dates: 'The report dates could not be verified against the requested UTC period.',
   currency: 'The report currency did not match USD.',
   visits: 'The report is missing the tracked visits count.',
@@ -188,10 +193,30 @@ function metricValue(raw, field) {
   return exact;
 }
 
+// Inline reports encode *each* row (including the total) as named cells.
+// Decode into a dictionary without accepting duplicate names or aliases.
+function namedRow(cells, examine) {
+  const row = Object.create(null);
+  requireThat(Array.isArray(cells) && cells.length > 0, 'cells');
+  for (const item of cells) {
+    examine(item);
+    const keys = ['name','key','column'].filter(k => Object.hasOwn(item,k));
+    const name = item[keys[0]];
+    requireThat(keys.length === 1 && typeof name === 'string' && name.length > 0
+      && Object.hasOwn(item,'value') !== Object.hasOwn(item,'amount'), 'cells');
+    const key = ALIAS.get(name) || name;
+    requireThat(!Object.hasOwn(row,key), 'cells');
+    row[key] = Object.hasOwn(item,'value') ? item.value : item.amount;
+  }
+  return row;
+}
+
 function parseTotals(data, campaignId, bounds) {
   const candidates = [], envelopes = [];
-  function examine(obj) {
+  let groups, scoped = false;
+  function examine(obj, allowZeroCurrency=false) {
     noError(obj);
+    let matched = false;
     // Some responses omit the requested interval. Any echoed bounds must
     // describe the exact same UTC instants before totals can be recorded.
     for (const context of [obj, obj.meta, obj.range, obj.filters, obj.meta?.filters, obj.meta?.range]) {
@@ -202,21 +227,34 @@ function parseTotals(data, campaignId, bounds) {
         }
       }
       for (const id of ['campaign_id','campaignId']) {
-        if (Object.hasOwn(context,id)) requireThat(context[id] === campaignId,'campaign');
+        if (Object.hasOwn(context,id)) {
+          requireThat(context[id] === campaignId,'campaign');
+          matched = true;
+        }
       }
       for (const key of ['campaign_ids','campaign_ids[]','campaignIds']) {
         if (!Object.hasOwn(context,key)) continue;
         const ids = context[key];
         requireThat(Array.isArray(ids) && ids.length === 1 && ids[0] === campaignId,'campaign');
+        matched = true;
       }
       requireThat(!['account','all','all_campaigns'].includes(String(context.scope).toLowerCase()),'campaign');
       for (const key of ['currency','conversion_currency']) {
-        if (Object.hasOwn(context,key)) requireThat(context[key] === 'USD','currency');
+        if (Object.hasOwn(context,key)) requireThat(context[key] === 'USD' ||
+          (allowZeroCurrency && context === obj && key === 'currency' && context.currency === 'N/A'),'currency');
       }
     }
+    return matched;
   }
   function visit(obj) {
-    examine(obj);
+    if (examine(obj)) scoped = true;
+    if (Object.hasOwn(obj,'report_type')) requireThat(obj.report_type === 'inline','upstream');
+    for (const page of [obj,obj.pagination,obj.meta?.pagination]) {
+      if (!isRecord(page)) continue;
+      if (Object.hasOwn(page,'current_page')) requireThat(page.current_page === '1','page');
+      if (Object.hasOwn(page,'total_pages')) requireThat(page.total_pages === '1' ||
+        (page.total_pages === '0' && obj.total_count === '0'),'page');
+    }
     envelopes.push(obj);
     for (const key of ['totals','summary']) {
       if (Object.hasOwn(obj,key)) candidates.push(obj[key]);
@@ -225,6 +263,11 @@ function parseTotals(data, campaignId, bounds) {
       const child = obj[key];
       if (isRecord(child)) visit(child);
       if (Array.isArray(child)) {
+        if (child.some(Array.isArray)) {
+          requireThat(!groups && child.every(Array.isArray),'grouping');
+          groups = child;
+          continue;
+        }
         requireThat(child.length <= 1);
         if (child.length) examine(child[0]);
       }
@@ -234,7 +277,7 @@ function parseTotals(data, campaignId, bounds) {
   requireThat(candidates.length <= 1,'totals');
   let raw = candidates[0];
   if (isRecord(raw) && Object.hasOwn(raw,'data')) {
-    examine(raw);
+    if (examine(raw)) scoped = true;
     envelopes.push(raw);
     requireThat(!Object.keys(raw).some(key => FIELDS.has(key) || ALIAS.has(key)));
     raw = raw.data;
@@ -265,28 +308,50 @@ function parseTotals(data, campaignId, bounds) {
     return NO_TOTALS;
   }
   if (Array.isArray(raw) && raw.length === 1) raw = raw[0];
-  const metrics = {};
-  function collect(key,val) {
-    const field = FIELDS.get(ALIAS.get(key) || key);
-    if (field && isRecord(val)) examine(val);
-    if (!field) return;
-    requireThat(!Object.hasOwn(metrics,field));
-    metrics[field] = metricValue(val,field);
-  }
-  if (Array.isArray(raw)) {
-    for (const item of raw) {
-      examine(item);
-      const keys = ['name','key','column'].filter(k => Object.hasOwn(item,k));
-      requireThat(keys.length === 1 && typeof item[keys[0]] === 'string'
-        && Object.hasOwn(item,'value') !== Object.hasOwn(item,'amount'));
-      collect(item[keys[0]], Object.hasOwn(item,'value') ? item.value : item.amount);
+  function decode(row) {
+    const metrics = {};
+    if (examine(row,true)) scoped = true;
+    for (const [key,val] of Object.entries(row)) {
+      const field = FIELDS.get(ALIAS.get(key) || key);
+      if (!field) continue;
+      if (isRecord(val)) examine(val);
+      requireThat(!Object.hasOwn(metrics,field),'cells');
+      const value = metricValue(val,field);
+      // Visits without wallet activity can have an explicit N/A currency.
+      if (row.currency === 'N/A' && !COUNT.has(field) && value != null) {
+        requireThat(/^-?0+(?:\.0+)?$/.test(value),'currency');
+      }
+      metrics[field] = value;
     }
-  } else {
-    examine(raw);
-    for (const [key,value] of Object.entries(raw)) collect(key,value);
+    for (const key of ['visits','registrations','deposits','wager']) requireThat(metrics[key] != null,key);
+    return Object.fromEntries(Array.from(FIELDS.values(), key => [key, metrics[key] ?? null]));
   }
-  for (const key of ['visits','registrations','deposits','wager']) requireThat(metrics[key] != null,key);
-  return Object.fromEntries(Array.from(FIELDS.values(), key => [key, metrics[key] ?? null]));
+  let selected;
+  if (groups) {
+    // The server may ignore a filter. Never publish the grand total of
+    // several campaigns, or sum distinct-player counts across subgroups.
+    for (const cells of groups) {
+      const row = namedRow(cells, examine);
+      requireThat(typeof row.campaign_id === 'string' && /^[1-9]\d*$/.test(row.campaign_id),'unscoped');
+      if (row.campaign_id !== campaignId) continue;
+      requireThat(!selected && !['date','brand_id','promo_id','player_id'].some(k=>Object.hasOwn(row,k)),'grouping');
+      selected = decode(row);
+    }
+    requireThat(selected,'campaign');
+    if (groups.length > 1) return selected;
+  }
+  const totals = decode(Array.isArray(raw) ? namedRow(raw, examine) : raw);
+  requireThat(scoped,'unscoped');
+  if (selected) {
+    const {decimal} = require('./ledger.cjs');
+    for (const [key,value] of Object.entries(selected)) {
+      const total = totals[key];
+      if (value === total) continue;
+      requireThat(!COUNT.has(key) && value != null && total != null &&
+        decimal(value) === decimal(total),'mismatch');
+    }
+  }
+  return totals;
 }
 
 function instant(value) {
@@ -360,6 +425,7 @@ async function readDirect({token,campaignId,from,to} = {}, transport = global.fe
     async:'false', from, to, exchange_rates_date:'2019-01-01', conversion_currency:'USD'
   });
   params.append('campaign_ids[]', String(campaignId));
+  params.append('group_by[]', 'campaign');
   const auth = /^(Bearer|Token) /i.test(token) ? [token] : [token, 'Bearer ' + token];
   const omitted = new Set();
   let authIndex = 0, columnRetries = 0;

@@ -39,7 +39,7 @@ test('scheduled reads roll open samples forward and keep manual and closing repo
   const env=mockEnv(),store=memoryStore();
   let now=Date.parse('2027-01-31T17:50:00Z'),visits=0;
   const engine=createEngine({env,store,clock:()=>now,transport:async()=>Response.json({
-    totals:{visits_count:++visits,registrations_count:0,wager:0,deposits_sum:0}})});
+    campaign_id:id,totals:{visits_count:++visits,registrations_count:0,wager:0,deposits_sum:0}})});
   const history=async()=>(await engine.read()).rows['2027-01-trial'].history;
   await engine.syncDue();now+=300000;await engine.syncDue();
   assert.deepEqual((await history()).map(x=>x.metrics.visits),[2]);
@@ -114,7 +114,7 @@ test('trial totals and a new empty renewal remain independent, with no empty-per
     const trial=new URL(url).searchParams.get('from').startsWith('2027-02-01');
     return Response.json(phase==='split'&&!trial||phase==='loss'&&trial?
       {rows:{totals:{data:[]}}}:
-      {totals:{visits_count:trial?11:0,registrations_count:0,deposits_sum:0,wager:0,ngr:trial?3:0}});
+      {campaign_id:id,totals:{visits_count:trial?11:0,registrations_count:0,deposits_sum:0,wager:0,ngr:trial?3:0}});
   };
   const engine=createEngine({env,store,transport,clock:()=>now});
   const month='2027-02',trial=month+'-trial',renewal=month+'-renewal';

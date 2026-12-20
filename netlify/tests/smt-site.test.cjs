@@ -331,7 +331,7 @@ test('T7 management has one campaign title, a matching style policy and private 
 test('a failed refresh saves only its category, stays private, and clears on recovery',async t=>{
   const f=fixture(t),store=configured();
   let status=403;
-  const transport=async()=>status===200?Response.json({totals:{
+  const transport=async()=>status===200?Response.json({campaign_id:999999990,totals:{
     visits_count:0,registrations_count:0,deposits_sum:0,wager:0,ngr:0,sb_ngr:0
   }}):new Response('private upstream body '+secrets.RAINBET_STATISTIC_TOKEN,{status});
   const open=(route,fields)=>site.handle(new Request(base+route,{
@@ -388,7 +388,7 @@ test('an empty pre-launch check clears the old warning, uses the real timestamp 
   const result=await open(admin,refresh);
   a.equal(result.headers.get('location'),admin+'#checks');
   a.deepEqual((await store.get(path)).rows,{});
-  reply={totals:{visits_count:0,registrations_count:0,deposits_sum:0,wager:0,ngr:0}};
+  reply={campaign_id:999999990,totals:{visits_count:0,registrations_count:0,deposits_sum:0,wager:0,ngr:0}};
   now+=60000;await open(admin,refresh);
   const updated=await (await open(dashboard)).text();
   a.doesNotMatch(updated,/No totals yet/);
@@ -419,7 +419,11 @@ test('automatic checks run in production before launch with viewer access off',a
     a.equal(q.get('to'),new Date(now).toISOString());
     if(++calls===1)return Response.json({rows:{data:[],totals:{data:[]}}});
     if(calls===3)return new Response('',{status:429});
-    return Response.json({totals:{visits_count:1,registrations_count:0,wager:0,deposits_sum:0}});
+    a.deepEqual(q.getAll('group_by[]'),['campaign']);
+    const cells=Object.entries({visits_count:1,registrations_count:0,currency:'N/A',wager:0,deposits_sum:0})
+      .map(([name,value])=>({name,value,type:typeof value}));
+    return Response.json({report_type:'inline',rows:{data:[[{name:'campaign_id',value:999999990,type:'number'},...cells]]},
+      totals:{data:[cells]},current_page:1,total_pages:1,total_count:1});
   }};
   await site.refresh({...opts,production:false});a.equal(calls,0);
   const get=async(path,cookie=f.owner)=>site.handle(new Request(base+path,{headers:{cookie}}),opts);
@@ -477,7 +481,7 @@ test('only authenticated live reports receive the fixed reload script and CSP ha
 test('T7 private banner is confined to the authenticated admin page, never an export or partner response',async t=>{
   const f=fixture(t),store=configured();
   const opts={env:process.env,clock:()=>ms,production:true,connect:()=>store,
-    transport:async()=>Response.json({totals:{visits_count:1,registrations_count:0,deposits_sum:0,wager:0}})};
+    transport:async()=>Response.json({campaign_id:999999990,totals:{visits_count:1,registrations_count:0,deposits_sum:0,wager:0}})};
   const send=async(route,cookie,body,origin=base)=>site.handle(new Request(base+route,{
     method:body?'POST':'GET',headers:{cookie,origin},body
   }),opts);
