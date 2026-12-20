@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { openStore, memoryStore } = require('../lib/smt/storage.cjs');
 
-const key = 'smt-clicks/fixture/2026-12-20';
+const key = 'smt-reports/fixture/2026-12-20';
 const increment = n => (n ?? 0) + 1;
 
 test('local storage isolates runs, inputs, returns and cancelled updates', async () => {

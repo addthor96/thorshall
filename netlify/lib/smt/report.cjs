@@ -1,6 +1,5 @@
 'use strict';
 const L=require('./ledger.cjs');
-const {campaign}=require('./config.cjs');
 const css=require('./style.cjs');
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
@@ -46,7 +45,7 @@ function publicData(state){
     else note=complete?'Waiting for the final campaign statement.':'Waiting for the complete month-end report.';
     return {
       key:r.key,from:r.from,to:latest.to,source:getSource(latest.source),complete,closed,stale,
-      clicks:r.extra?.clicks??null,depositors:m.depositors??null,
+      depositors:m.depositors??null,
       status,note,confirmed:confirmed?.partner??null,paid:confirmed||paid?dollars(paid):null,
       remaining:balance===null?null:dollars(balance),payments,
       snapshots:r.history.map(({to,source,metrics:a})=>({
@@ -63,7 +62,6 @@ const paths={
  clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2',
  wallet:'M20 8H5a2 2 0 0 1-.4-4L17 2v6 M3 6v12a2 2 0 0 0 2 2h15V8 M21 12h-5a2 2 0 0 0 0 4h5z',
  users:'M15 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1 M12 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4a3.5 3.5 0 0 1 0 7 M17 14c3 .3 5 2 5 6',
- click:'M8 8 20 13l-5 2-2 5z M3 3l2 2 M10 2v2 M2 10h2 M15 15l5 5 M15 5l2-2 M5 15l-2 2',
  visits:'M2 12S6 5 12 5s10 7 10 7-4 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  signup:'M2 20a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6 M13 7.5A4 4 0 1 1 5 7.5a4 4 0 1 1 8 0 M19 7v6 M16 10h6',
  ftd:'M3 14v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4 M12 3v12 M7 10l5 5 5-5',
@@ -182,13 +180,12 @@ function reportHistory(r){
 // until a source supplies a value, including an explicit numeric zero.
 function emptyPeriod(data){
   const at=data.asOf||L.iso(Date.now()), period=data.awaiting;
-  const clicks=period?.clicks??null;
   return {key:period?.key||at.slice(0,7)+'-overview',from:period?.from||at,to:period?.to||at,
-    clicks,clicksTo:clicks==null?null:period.to,depositors:null,snapshots:[],payments:[],
+    depositors:null,snapshots:[],payments:[],
     source:data.offline?'Reporting inactive':'No API report yet',status:data.offline?'inactive':'pending',
     note:'Earnings are confirmed after the monthly statement is reviewed.',confirmed:null,paid:null,remaining:null};
 }
-function renderPeriod(r,rows,config,demo){
+function renderPeriod(r,rows,config,demo,showCampaignId){
   const m=r.snapshots.at(-1)??{};
   const ago=Date.parse(r.to)-1;
   const dates=r.key.endsWith('-overview')?date(r.to,{day:'numeric',month:'short',year:'numeric'}):
@@ -198,9 +195,9 @@ function renderPeriod(r,rows,config,demo){
   const tabs=[...rows].reverse().map(other=>`<a href="#p-${esc(other.key)}"${r.key===other.key?' aria-current="page"':''}>${esc(label(other))}</a>`);
   const periods=rows.length===1?`<div class="period-label">${icon('calendar')}${esc(label(r))}</div>`:
     rows.length>4?`<details class="months" id="nav-${esc(r.key)}"><summary>${icon('calendar')}${esc(label(r))}${icon('arrow')}</summary><nav aria-label="All periods">${tabs.reverse().join('')}</nav></details>`:`<nav class="tabs" aria-label="Report period">${tabs.join('')}</nav>`;
-  const sourceNote=' Banner clicks can include repeat visits.';
+  const badge=demo?'<span>Sample campaign</span>':showCampaignId?'<span>Campaign '+esc(config.id)+'</span>':'';
   return `<article class="period" id="p-${esc(r.key)}">
-    <div class="heading"><div><div class="identity"><h1>${esc(config.name)}</h1><span>${demo?'Sample campaign':'Campaign '+esc(config.id)}</span></div>
+    <div class="heading"><div><div class="identity"><h1>${esc(config.name)}</h1>${badge}</div>
       <div class="stamp">${icon('clock')}${dates}${endTime} UTC <i>·</i> ${esc(labelSource)}</div></div>${periods}</div>
     ${r.stale?'<div class="alert">This is a partial report. Newer figures are unavailable.</div>':''}
     <div class="hero">${moneyTable(r)}
@@ -212,8 +209,8 @@ function renderPeriod(r,rows,config,demo){
       </dl>
       ${chart(r)}
     </section></div>
-    <section class="stripe"><h2>Player activity${r.clicksTo?` <small>Clicks through ${date(r.clicksTo)} at ${formatTime(r.clicksTo)} UTC</small>`:''}</h2>${metrics([
-      ['click','Banner clicks',num(r.clicks)],['visits','Tracked visits',num(m.visits)],
+    <section class="stripe activity"><h2>Player activity</h2>${metrics([
+      ['visits','Tracked visits',num(m.visits)],
       ['signup','Registrations',num(m.registrations)],['ftd','First deposits',num(m.ftd)],
       ['users','Depositing players',num(r.depositors)]
     ])}</section>
@@ -222,10 +219,10 @@ function renderPeriod(r,rows,config,demo){
     ])}</section>
     ${r.payments.length?`<div class="paymentlog">${r.payments.map(p=>`<div>Payment recorded ${date(p.at,{day:'numeric',month:'short',year:'numeric'})} <strong>${cash(p.amount)}</strong></div>`).join('')}</div>`:''}
     ${reportHistory(r)}
-    <footer><span>${demo?'Illustrative figures only. ':''}A dash means the figure is unavailable. Zero is a reported value.${sourceNote}</span><span>All times in UTC</span></footer>
+    <footer><span>${demo?'Illustrative figures only. ':''}A dash means the figure is unavailable. Zero is a reported value.</span><span>All times in UTC</span></footer>
   </article>`
 }
-function render(data,{snapshot=false}={}){
+function render(data,{snapshot=false,showCampaignId=false}={}){
   const {config,demo,refreshFailed}=data;
   const rows=data.awaiting||!data.rows.length?[emptyPeriod(data),...data.rows]:data.rows;
   return `<header><div class="wrap bar"><div class="logo">${brand}</div>
@@ -233,14 +230,14 @@ function render(data,{snapshot=false}={}){
     <div class="access">${demo?'<span class="sample">Demo data</span>':''}<span class="lock">${icon('lock')}View only</span></div>
   </div></header>
   <main class="wrap">${refreshFailed?'<div class="alert">A report update failed. Check the dates on the saved figures.</div>':''}
-    ${[...rows].reverse().map(r=>renderPeriod(r,rows,config,demo)).join('')}
+    ${[...rows].reverse().map(r=>renderPeriod(r,rows,config,demo,showCampaignId&&!snapshot)).join('')}
   </main>`
 }
-function prelaunch(now=Date.now()){
+function prelaunch(now,campaign){
   return {...publicData({config:campaign,mode:'Offline',rows:[],now:L.iso(now)}),offline:true};
 }
 // Exports use only the partner projection. No live URLs, forms or credentials.
-function snapshotPage(data){
+function snapshotPage(data,campaign){
   L.check(data.config?.id===campaign.id&&data.config.name===campaign.name&&!data.demo&&!data.owner&&
     (!data.offline||(!data.rows.length&&!data.awaiting))&&
     data.rows.every(r=>r.source==='Rainbet API'&&r.snapshots.length>0&&

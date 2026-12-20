@@ -2,8 +2,7 @@
 const {createHash,createHmac,randomBytes}=require('node:crypto');
 const {createEngine}=require('./engine.cjs');
 const auth=require('../stats-auth.js');
-const clicks=require('./clicks.cjs');
-const {ORIGIN,PATH,ADMIN,campaign,GO,settings}=require('./config.cjs');
+const {ORIGIN,PATH,ADMIN,binding}=require('./config.cjs');
 const L=require('./ledger.cjs');
 const {render,esc,brand,prelaunch,snapshotPage}=require('./report.cjs');
 const css=require('./style.cjs');
@@ -36,7 +35,7 @@ function login(failed=false){
     ${form('login')}<label for="key">Dashboard password</label>
     <input type="password" id="key" name="password" autocomplete="current-password" required>
     <button class="primary">Sign in</button></form>
-    <small>Private report · Session expires after four hours</small></main>`,failed?401:200);
+    <small>Read-only access · Four-hour session</small></main>`,failed?401:200);
 }
 function exportButton(){
   return `${form('snapshot')}<button>Download partner snapshot</button></form>`;
@@ -89,31 +88,38 @@ async function parse(request){
 
 // Partner passwords are generated here, shown once and stored only as a keyed
 // digest. Both rotation and revocation invalidate all existing viewer cookies.
-const KEY='settings/'+campaign.id, COOKIE='__Host-smt_session', TTL=4*60*60;
+const COOKIE='__Host-smt_session', TTL=4*60*60;
 const cookie=(value,age=TTL)=>`${COOKIE}=${value}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Strict`;
 function sign(env,purpose,value){
   const key=env.STATS_SESSION_SECRET||env.DASHBOARD_SESSION_SECRET;
   L.check(key?.length>=32,'Session unavailable.');
-  return createHmac('sha256',key).update('smt/'+campaign.id+'/'+purpose+'/'+value).digest('base64url');
+  return createHmac('sha256',key).update('smt/'+env.SMT_CAMPAIGN_ID+'/'+purpose+'/'+value).digest('base64url');
 }
 function hasAccess(env,digest,token,now){
   if(!digest||!token||!/^\d{13}\.[\w-]{43}$/.test(token))return false;
   const [exp,sig]=token.split('.');
   return Number(exp)>now&&Number(exp)<=now+TTL*1000&&auth.safeEqual(sign(env,'view',digest+'/'+exp),sig);
 }
-const initial=()=>({version:0,digest:null,start:'',renew:false,enabled:false,countries:''});
+const initial=()=>({version:0,digest:null,start:'',renew:false});
 function saved(row){
   if(row===null)return initial();
   L.check(Number.isSafeInteger(row?.version)&&row.version>=1&&
     (row.digest===null||/^[\w-]{43}$/.test(row.digest))&&
     (row.start===''||/^20\d\d-\d\d-\d\d$/.test(row.start))&&
-    typeof row.renew==='boolean'&&typeof row.enabled==='boolean'&&
-    typeof row.countries==='string'&&(!row.countries||clicks.validList(row.countries)),'Unavailable settings.');
-  return row;
+    typeof row.renew==='boolean','Unavailable settings.');
+  const {version,digest,start,renew}=row;
+  return {version,digest,start,renew};
 }
-const get=async store=>saved(await store.get(KEY));
+async function state(store,source){
+  const campaign=await binding(store);
+  const key='settings/'+campaign.id;
+  const cfg=saved(await store.get(key));
+  const env={SMT_CAMPAIGN_ID:campaign.id,RAINBET_STATISTIC_TOKEN:source.RAINBET_STATISTIC_TOKEN,
+    STATS_SESSION_SECRET:source.STATS_SESSION_SECRET||source.DASHBOARD_SESSION_SECRET};
+  return {campaign,key,cfg,env};
+}
 function reportEnv(env,cfg){
-  return {RAINBET_STATISTIC_TOKEN:env.RAINBET_STATISTIC_TOKEN?.trim(),
+  return {SMT_CAMPAIGN_ID:env.SMT_CAMPAIGN_ID,RAINBET_STATISTIC_TOKEN:env.RAINBET_STATISTIC_TOKEN?.trim(),
     SMT_REPORTING_ENABLED:'yes',SMT_CHECK_ONLY:cfg.start?'no':'yes',
     SMT_START_DATE:cfg.start,SMT_CONTINUE:cfg.renew?'yes':'no'};
 }
@@ -124,22 +130,17 @@ function change(row,f,env,now,password){
     cfg.digest=sign(env,'password',password);
   }else if(f.action==='revoke'){
     cfg.digest=null;
-    cfg.enabled=false;
   }else if(f.action==='settings'){
     const start=f.start||'';
     if(start!==cfg.start){
       L.check(!cfg.start||cfg.start>today,'Trial already started.');
       L.check(!start||(/^20\d\d-\d\d-\d\d$/.test(start)&&start>=today&&
         Number.isFinite(Date.parse(start))&&L.iso(start).slice(0,10)===start),'Invalid start date.');
-      L.check(!cfg.enabled,'Disable redirect first.');
     }
-    const renew=f.renew==='yes',enabled=f.enabled==='yes';
-    const countries=[...new Set((f.countries||'').toUpperCase().split(/[,\s]+/).filter(Boolean))].join(',');
-    L.check(!countries||clicks.validList(countries),'Invalid country.');
+    const renew=f.renew==='yes';
     L.check(!renew||start,'A renewal requires a start date.');
     L.check(!cfg.renew||renew||now<Date.parse(cfg.start)+30*86400000,'Renewal already started.');
-    if(enabled)L.check(start&&cfg.digest&&countries&&f.approved==='yes'&&env.RAINBET_STATISTIC_TOKEN?.trim(),'Setup incomplete.');
-    Object.assign(cfg,{start,renew,enabled,countries});
+    Object.assign(cfg,{start,renew});
   }else throw Error();
   cfg.version++;
   return cfg;
@@ -154,8 +155,8 @@ function panel(cfg,view,db,now){
     failed.length?`<p class="alert">Could not verify a complete report for ${failed.join(', ')}. Refresh the month or check the campaign in Rainbet.</p>`:'';
   const label=cfg.start?locked?'Trial started':'Trial scheduled':'Pre-launch';
   return `<nav class="owner-nav"><a href="/admin">← Back to admin</a><a href="${PATH}">Partner view</a><a href="/.netlify/functions/stats-session?logout=1">Sign out</a></nav>
-    <section class="panel admin overview"><h2>SoccerMatchToday · Campaign 184345</h2>
-    <p>${label}${cfg.start?' · '+esc(cfg.start)+' UTC':''} · Viewer access ${cfg.digest?'enabled':'off'} · Banner redirect ${cfg.enabled?'enabled':'off'}</p>
+    <section class="panel admin overview"><h2>SoccerMatchToday · Reporting</h2>
+    <p>${label}${cfg.start?' · '+esc(cfg.start)+' UTC':''} · Viewer access ${cfg.digest?'enabled':'off'}</p>
     ${unavailable}
     <div class="field-check"><span>Casino NGR <b>${field('ngr')}</b></span><span>Sportsbook NGR <b>${field('sbNgr')}</b></span><span>Depositing players <b>${!latest?'Unchecked':latest.depositors==null?'Unavailable':'Returned'}</b></span></div>
     <p>${last?'Latest saved API report through '+esc(latest.to.slice(0,16).replace('T',' '))+' UTC. A returned field can be zero.':'No verified API totals yet.'}
@@ -165,17 +166,14 @@ function panel(cfg,view,db,now){
     <details class="panel admin"><summary>Partner access · ${cfg.digest?'Active':'Off'}</summary>
     <p>Check the campaign totals before sharing <a href="${PATH}">${ORIGIN+PATH}</a>. A viewer can read this campaign only. New passwords end existing viewer sessions.</p>
     <div class="actions">${form('issue')}${version}<button>${cfg.digest?'Rotate viewer password':'Create viewer password'}</button></form>
-    ${cfg.digest?form('revoke')+version+'<button>Revoke access and stop redirect</button></form>':''}</div></details>
-    <details class="panel admin"><summary>Trial dates, renewal &amp; banner</summary>
+    ${cfg.digest?form('revoke')+version+'<button>Revoke viewer access</button></form>':''}</div></details>
+    <details class="panel admin"><summary>Trial dates &amp; renewal</summary>
       <p>The first 30 days use 100% of this campaign’s confirmed affiliate commission. A renewal uses 50%. The start date locks at midnight UTC when the trial begins. Leave it blank to stay in pre-launch.</p>
       ${form('settings')}${version}
       <label>Trial start (UTC)<input name="start" type="date" min="${locked?esc(cfg.start):today}" value="${esc(cfg.start)}" ${locked?'readonly':''}></label>
       <label class="check"><input type="checkbox" name="renew" value="yes" ${cfg.renew?'checked':''}>Continue after 30 days at 50%</label>
-      <label>Approved country codes<input name="countries" value="${esc(cfg.countries)}" placeholder="Two letters per country" maxlength="800"></label>
-      <label class="check"><input type="checkbox" name="enabled" value="yes" ${cfg.enabled?'checked':''}>Enable the banner redirect during the agreement</label>
-      <label class="check"><input type="checkbox" name="approved" value="yes">I verified the campaign, advertising permissions and eligibility for every listed country.</label>
       <button>Save settings</button></form>
-      <p>Banner URL <code>${ORIGIN+GO}</code>. Clicks are counted only through this URL. Enabling requires a date, viewer password, approved countries and confirmation. Uncheck the redirect to pause it at any time.</p>
+      <p>Dates control reporting only. SoccerMatchToday manages placement and geographic restrictions on its site.</p>
     </details>
     ${cfg.start&&db?accounts(db,now):''}`;
 }
@@ -188,10 +186,16 @@ function issued(password){
     <code id="viewer-password">${esc(password)}</code><a class="back" href="${ADMIN}">Back to campaign</a></main>`);
 }
 async function handle(request,options){
-  const {production,env,connect,clock=Date.now,transport}=options;
+  const {production,env:source,connect,clock=Date.now,transport}=options;
   try{
     const url=new URL(request.url),path=url.pathname.replace(/\/$/,'');
-    if(!production||url.origin!==ORIGIN||![ADMIN,PATH].includes(path)||url.search)return stop();
+    if(!production||![ADMIN,PATH].includes(path))return stop();
+    const read=request.method==='GET'||request.method==='HEAD';
+    if(read&&url.origin==='https://www.thorshall.gg')return back(null,ORIGIN+path);
+    if(url.origin!==ORIGIN)return stop();
+    // Strip appended link tags before authenticating. Redirect only to an
+    // allowlisted local path. No query can change the campaign or return URL.
+    if(url.search)return read?back(null,path):stop(400);
     const admin=path===ADMIN, post=request.method==='POST';
     if(!post&&request.method!=='GET'&&request.method!=='HEAD')return stop(405);
     if(post&&request.headers.get('origin')!==ORIGIN)return stop(403);
@@ -206,7 +210,7 @@ async function handle(request,options){
     }
     const token=cookies.split(/;\s*/).find(s=>s.startsWith(COOKIE+'='))?.slice(COOKIE.length+1);
     if(!admin&&!owner&&!post&&!token)return login();
-    const store=connect(), now=clock(), cfg=await get(store);
+    const store=connect(), now=clock(), {campaign,key,cfg,env}=await state(store,source);
     if(!admin&&post){
       if(!cfg.digest||!f.password||!auth.safeEqual(cfg.digest,sign(env,'password',f.password)))return login(true);
       const exp=now+TTL*1000;
@@ -215,8 +219,8 @@ async function handle(request,options){
     if(!admin&&!owner&&!hasAccess(env,cfg.digest,token,now))return login();
     if(admin&&post&&['settings','issue','revoke'].includes(f.action)){
       const password=f.action==='issue'?randomBytes(24).toString('base64url'):null;
-      try{await store.update(KEY,row=>change(row,f,env,now,password))}
-      catch{return notice('Changes were not confirmed. Reload the campaign and check dates, country codes and access settings.')}
+      try{await store.update(key,row=>change(row,f,env,now,password))}
+      catch{return notice('Changes were not confirmed. Reload the campaign and check the dates and access settings.')}
       return password?issued(password):back(null,ADMIN);
     }
     const e=reportEnv(env,cfg);
@@ -239,13 +243,13 @@ async function handle(request,options){
       try{await app.sync(month)}catch{/* show last verified totals and warning */}
       db=await app.read();
     }
-    const view=db?await app.dashboard(db):prelaunch(now);
+    const view=db?await app.dashboard(db):prelaunch(now,campaign);
     if(post&&f.action==='snapshot'){
       if(!view.rows.length)return notice('No verified figures to download yet.');
-      return new Response(snapshotPage(view),{headers:{...baseHeaders,'Content-Type':'text/html; charset=utf-8',
-        'Content-Disposition':`attachment; filename="SoccerMatchToday-184345-${L.iso(now).slice(0,10)}.html"`}});
+      return new Response(snapshotPage(view,campaign),{headers:{...baseHeaders,'Content-Type':'text/html; charset=utf-8',
+        'Content-Disposition':`attachment; filename="SoccerMatchToday-${L.iso(now).slice(0,10)}.html"`}});
     }
-    let body=render(view);
+    let body=render(view,{showCampaignId:!admin});
     if(admin)body=body.replace('View only</span>','Owner</span>').replace('Partner dashboard','Campaign admin')
       .replace('<main class="wrap">','<main class="wrap">'+panel(cfg,view,db,now));
     else{
@@ -257,17 +261,8 @@ async function handle(request,options){
 }
 async function refresh({production,env,connect,clock=Date.now,transport}){
   if(!production)return;
-  const store=connect(), cfg=await get(store);
+  const store=connect(), {cfg,env:bound}=await state(store,env);
   if(!cfg.start&&!cfg.digest)return;
-  return createEngine({store,clock,transport,env:reportEnv(env,cfg)}).syncDue();
+  return createEngine({store,clock,transport,env:reportEnv(bound,cfg)}).syncDue();
 }
-async function redirect(request,context,{production,env,connect,clock=Date.now}){
-  if(!production||request.url!==ORIGIN+GO)return stop();
-  try{
-    const store=connect(),cfg=await get(store);
-    if(!cfg.enabled||!cfg.digest||!cfg.start)return stop();
-    return await clicks.redirect({request,context,store,now:clock(),config:settings(reportEnv(env,cfg)),
-      env:{SMT_BANNER_ENABLED:'yes',SMT_APPROVED_COUNTRIES:cfg.countries}});
-  }catch{return stop()}
-}
-module.exports={handle,refresh,redirect};
+module.exports={handle,refresh};

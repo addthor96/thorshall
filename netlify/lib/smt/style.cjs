@@ -131,7 +131,7 @@ dt{color:var(--muted);font-size:13px}
 .stripe{margin-top:25px}
 .stripe h2{margin:0 0 11px 2px}
 .stripe h2 small{padding-left:2px}
-.metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:22px 0}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:22px 0}
 .metrics div{padding:0 22px;min-width:0}
 .metrics div+div{border-left:1px solid var(--line)}
 .metrics dt{display:flex;align-items:center;gap:8px;line-height:1.25}
@@ -188,7 +188,7 @@ footer span+span{white-space:nowrap}
   .graph{max-height:185px}
   .metrics{grid-template-columns:repeat(6,minmax(0,1fr));padding:0 16px}
   .metrics div,.metrics div+div{border:none;padding:15px 2px;grid-column:span 2}
-  .metrics div:nth-child(n+4){grid-column:span 3;border-top:1px solid var(--line)}
+  .activity .metrics div{grid-column:span 3}.activity .metrics div:nth-child(n+3){border-top:1px solid var(--line)}
   .metrics dd{font-size:21px;margin-top:7px}
   .heading{padding:24px 0 18px;gap:15px}
   .descriptor{display:none}
@@ -226,8 +226,9 @@ footer span+span{white-space:nowrap}
   .metrics div,.metrics div+div,.metrics div:nth-child(n+4){padding:15px;grid-column:auto}
   .metrics div:nth-child(n+3){border-top:1px solid var(--line)}
   .metrics div:nth-child(even){border-left:1px solid var(--line)}
-  .metrics div:last-child{grid-column:span 2;display:flex;align-items:center;justify-content:space-between}
-  .metrics div:last-child dd{margin:0}
+  .activity .metrics div{grid-column:auto}
+  .volume .metrics div:last-child{grid-column:span 2;display:flex;align-items:center;justify-content:space-between}
+  .volume .metrics div:last-child dd{margin:0}
   .metrics dt{font-size:12px}.metrics dd{font-size:20px}.metrics .icon{width:15px}
   .history summary{padding:15px;gap:8px}
   .history p,footer{font-size:11px}

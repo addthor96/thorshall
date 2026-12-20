@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readDirect } = require('../lib/smt/transport.cjs');
-const opts = { token:'test-only', campaignId:184345, from:'2026-12-01T00:00:00.000Z', to:'2026-12-20T00:00:00.000Z' };
+const opts = { token:'test-only', campaignId:999999990, from:'2026-12-01T00:00:00.000Z', to:'2026-12-20T00:00:00.000Z' };
 const core = { visits_count:9, registrations_count:4, first_deposits_count:1,
   deposits_sum:'58.50', wager:{amount:'2,528.15',currency:'USD'}, ggr:5 };
 const report = extra => ({ rows:{ totals:{ data:[{ ...core, ...extra }] } } });
@@ -46,7 +46,7 @@ test('remove only refused fields on each retry and preserve scope throughout', a
   assert.equal(metrics.ggr,'5');
   for (const [i,{params,method,columns}] of calls.entries()) {
     assert.equal(method,'GET');
-    assert.deepEqual(params.getAll('campaign_ids[]'),['184345']);
+    assert.deepEqual(params.getAll('campaign_ids[]'),['999999990']);
     assert.equal(params.get('from'),opts.from);
     assert.equal(params.get('to'),opts.to);
     assert.equal(params.get('conversion_currency'),'USD');
@@ -96,11 +96,11 @@ test('no column retries on unrelated validation, ambiguous errors, or service fa
 
 test('retries never allow mixed campaigns, partial totals, invalid amounts or different intervals', async () => {
   for (const data of [
-    {totals:core,meta:{filters:{campaign_ids:[184345,11]}}},
+    {totals:core,meta:{filters:{campaign_ids:[999999990,11]}}},
     {totals:core,scope:"account"},
-    {totals:core,filters:{"campaign_ids[]":[184345,11]}},
+    {totals:core,filters:{"campaign_ids[]":[999999990,11]}},
     {totals:core,rows:[{campaign_id:11}]},
-    {totals:core,rows:[{campaign_id:184345},{campaign_id:11}]},
+    {totals:core,rows:[{campaign_id:999999990},{campaign_id:11}]},
     {totals:core,range:{to:opts.from}},
     {totals:core,summary:core},
     {rows:[core]},

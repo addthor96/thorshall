@@ -1,6 +1,7 @@
 'use strict';
 const test=require('node:test');
 const a=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
 const auth=require('../lib/stats-auth.js');
 const site=require('../lib/smt/site.cjs');
 const {memoryStore}=require('../lib/smt/storage.cjs');
@@ -12,6 +13,17 @@ const issue={action:'issue',version:'0'}, revoke={action:'revoke',version:'1'};
 const login=password=>({action:'login',password});
 const signed=role=>auth.COOKIE_NAME+'='+auth.createSession(role);
 
+// The ID belongs to an authenticated partner screen only. In particular the
+// owner settings, public login, downloadable report and filename must omit it.
+function surface(html,privateDashboard=false){
+  a.equal(html.includes('999999990'),privateDashboard,'campaign ID visibility');
+  a.ok(!/playrainbet\.com|\/go\/soccermatchtoday|Banner clicks|Clicks through|banner (?:redirect|URL)|stop redirect|redirect (?:enabled|off)|name="(?:enabled|countries|approved)"/i.test(html),
+    'removed banner controls, URL or counter exposed');
+}
+function configured(){
+  const store=memoryStore();
+  return {...store,get:key=>key==='binding/soccermatchtoday'?Promise.resolve({id:'999999990'}):store.get(key)};
+}
 function fixture(t){
   const original=Object.fromEntries(Object.keys(secrets).map(k=>[k,process.env[k]]));
   Object.assign(process.env,secrets);
@@ -20,17 +32,25 @@ function fixture(t){
     for(const [k,v] of Object.entries(original))if(v===undefined)delete process.env[k];else process.env[k]=v;
     a.equal(network.mock.callCount(),0);
   });
-  const store=memoryStore(),calls=[];
+  const store=configured(),calls=[];
   const transport=async(url,options)=>{
     calls.push({url:new URL(url),options});
-    return Response.json({campaign_id:184345,currency:'USD',rows:{totals:{data:[{
+    return Response.json({campaign_id:999999990,currency:'USD',rows:{totals:{data:[{
       visits_count:9,registrations_count:4,first_deposits_count:1,depositing_players_count:2,
       wager:{amount:'2,528.15',currency:'USD'},deposits_sum:'58.50',ggr:5,ngr:-12.50,sb_ngr:0
     }]}}});
   };
-  const hit=(path,cookie='',fields,origin=base,production=true)=>site.handle(new Request(base+path,{
-    method:fields?'POST':'GET',headers:{cookie,origin},body:fields?new URLSearchParams(fields):undefined
-  }),{production,clock:()=>ms,env:process.env,transport,connect:()=>store});
+  const hit=async(path,cookie='',fields,origin=base,production=true)=>{
+    const response=await site.handle(new Request(base+path,{
+      method:fields?'POST':'GET',headers:{cookie,origin},body:fields?new URLSearchParams(fields):undefined
+    }),{production,clock:()=>ms,env:process.env,transport,connect:()=>store});
+    for(const key of ['location','content-disposition'])surface(response.headers.get(key)||'');
+    const html=await response.clone().text();
+    const partnerView=new URL(base+path).pathname===dashboard&&!fields&&response.status===200&&
+      cookie!==''&&!/name="password"/.test(html);
+    surface(html,partnerView);
+    return response;
+  };
   return {hit,calls,owner:signed('admin')};
 }
 function clean(text,...extra){
@@ -56,24 +76,69 @@ test('7smt requires production and a scoped login before any report request',asy
     const r=await f.hit(dashboard,cookie);a.equal(r.status,200);
     const body=await r.text();clean(body);
     a.match(body,/SoccerMatchToday/);a.match(body,/name="password"/);
-    a.doesNotMatch(body,/184345|Tracked visits|viewer-password|2,528\.15/);
+    a.doesNotMatch(body,/999999990|Tracked visits|viewer-password|2,528\.15/);
     a.equal((await f.hit(admin,cookie,issue)).status,403);
   }
   a.equal(f.calls.length,0);
 });
-test('7smt owner opens a single UTC month-to-date USD report scoped to 184345',async t=>{
+test('7smt owner opens a single UTC month-to-date USD report scoped to 999999990',async t=>{
   const f=fixture(t),r=await f.hit(admin,f.owner);
   a.equal(r.status,200);a.match(r.headers.get('cache-control'),/no-store/);
   const html=await r.text();clean(html,f.owner);
-  a.match(html,/184345/);a.match(html,/\$2,528\.15/);a.match(html,/-\$12\.50/);
+  a.match(html,/Tracked visits/);a.match(html,/\$2,528\.15/);a.match(html,/-\$12\.50/);
   a.equal(f.calls.length,1);
   const [{url,options}]=f.calls,q=url.searchParams;
   a.equal(url.origin,'https://portal.rainbetpartners.com');
   a.equal(options.method,'GET');a.equal(options.redirect,'manual');
   a.equal(options.headers.Authorization,secrets.RAINBET_STATISTIC_TOKEN);
-  a.deepEqual(q.getAll('campaign_ids[]'),['184345']);a.equal(q.get('conversion_currency'),'USD');
+  a.deepEqual(q.getAll('campaign_ids[]'),['999999990']);a.equal(q.get('conversion_currency'),'USD');
   a.equal(q.get('from'),'2026-12-01T00:00:00.000Z');a.equal(q.get('to'),new Date(ms).toISOString());
   clean(url.href);
+});
+test('queries on both dashboard routes preserve authentication and strip arbitrary tracking parameters',async t=>{
+  const f=fixture(t);
+  await f.hit(admin,f.owner);
+  const password=await passwordFor(f);
+  const viewer=(await f.hit(dashboard,'',login(password))).headers.get('set-cookie').split(';')[0];
+  for(const [path,cookie] of [[admin,''],[admin,f.owner],[dashboard,''],[dashboard,viewer],[dashboard,f.owner]]){
+    const plain=await f.hit(path,cookie),body=await plain.text();
+    if(path===dashboard&&cookie){surface(body,true);a.match(body,/Tracked visits/)}
+    for(const query of ['?utm_source=chatgpt.com','?campaign_id=89073&return=https%3A%2F%2Fexample.invalid&x=1&x=2']){
+      let r=await f.hit(path+query,cookie);
+      if([302,303].includes(r.status)&&r.headers.get('location')!==plain.headers.get('location')){
+        const target=new URL(r.headers.get('location'),base);
+        a.equal(target.href,base+path);
+        r=await f.hit(target.pathname,cookie);
+      }
+      a.equal(r.status,plain.status);a.equal(r.headers.get('location'),plain.headers.get('location'));
+      a.ok((await r.text())===body,'query changed the response');
+    }
+  }
+  a.equal(f.calls.length,1);
+  a.deepEqual(f.calls[0].url.searchParams.getAll('campaign_ids[]'),['999999990']);
+});
+test('the retired redirect is not a route or a site action',async t=>{
+  const f=fixture(t);
+  a.equal(site.redirect,undefined);
+  const functions=path.join(__dirname,'../functions');
+  for(const file of fs.readdirSync(functions).filter(name=>/^smt-.*\.[cm]?js$/.test(name))){
+    a.ok(!fs.readFileSync(path.join(functions,file),'utf8').includes('/go/soccermatchtoday'),file);
+  }
+  for(const cookie of ['',f.owner]){
+    const r=await f.hit('/go/soccermatchtoday',cookie);
+    a.equal(r.status,404);a.equal(r.headers.get('location'),null);
+  }
+  a.equal(f.calls.length,0);
+});
+test('private ID stays scoped to the authenticated dashboard even without a provider connection',async t=>{
+  const f=fixture(t);delete process.env.RAINBET_STATISTIC_TOKEN;
+  const adminPage=await f.hit(admin,f.owner);
+  a.equal(adminPage.status,200);surface(await adminPage.text());
+  const viewer=await f.hit(dashboard,f.owner);
+  a.equal(viewer.status,200);
+  const html=await viewer.text();surface(html,true);
+  a.match(html,/Tracked visits/);a.doesNotMatch(html,/\$\d/);
+  a.equal(f.calls.length,0);
 });
 test('one-time 7smt credentials grant only the partner view and revocation rejects both login and cookie',async t=>{
   const f=fixture(t);await f.hit(admin,f.owner);
@@ -92,6 +157,7 @@ test('one-time 7smt credentials grant only the partner view and revocation rejec
   const page=await f.hit(dashboard,cookie);
   a.equal(page.status,200);a.match(page.headers.get('cache-control'),/no-store/);
   const body=await page.text();clean(body,password,cookie,f.owner);
+  surface(body,true);a.match(body,/Tracked visits/);
   a.match(body,/View only/);a.match(body,/\$2,528\.15/);a.match(body,/-\$12\.50/);
   a.match(body,/Sportsbook NGR<\/dt>\s*<dd[^>]*>\$0\.00/);
   a.doesNotMatch(body,/Owner tools|viewer-password|\/admin\/7smt|value="(?:issue|revoke|sync)"|playrainbet\.com/);
@@ -103,7 +169,7 @@ test('one-time 7smt credentials grant only the partner view and revocation rejec
   const revoked=await f.hit(admin,f.owner,revoke);
   a.equal(revoked.status,303);clean(await revoked.text(),password);
   a.equal((await f.hit(admin,f.owner,revoke)).status,409);
-  a.doesNotMatch(await (await f.hit(dashboard,cookie)).text(),/Tracked visits|2,528\.15/);
+  a.doesNotMatch(await (await f.hit(dashboard,cookie)).text(),/999999990|Tracked visits|2,528\.15/);
   const retry=await f.hit(dashboard,'',login(password));
   a.equal(retry.status,401);clean(await retry.text(),password);
 });
@@ -114,34 +180,34 @@ test('owner snapshot contains only the authenticated partner projection',async t
   const response=await f.hit(admin,f.owner,action);
   a.equal(response.status,200);a.match(response.headers.get('cache-control'),/no-store/);
   const html=await response.text();clean(html,password,f.owner);
-  a.match(html,/Campaign 184345/);a.match(html,/\$2,528\.15/);
+  a.match(response.headers.get('content-disposition'),/attachment;.*filename=.*\.html/i);
+  a.match(html,/Tracked visits/);a.match(html,/\$2,528\.15/);
   a.doesNotMatch(html,/<script|<form|\/admin\/7smt|viewer-password|playrainbet\.com|name="amount"/);
 });
-test('Prelaunch, trial, renewal and statement have distinct scopes and the banner is opt-in',async t=>{
-  const f=fixture(t),store=memoryStore(), origin=base,headers={origin,cookie:f.owner};
+test('Prelaunch, trial, renewal and statement have distinct scopes without redirect setup',async t=>{
+  const f=fixture(t),store=configured(), origin=base,headers={origin,cookie:f.owner};
   let now=ms;
   const options={production:true,clock:()=>now,env:process.env,connect:()=>store,
-    transport:async url=>Response.json({campaign_id:184345,totals:{
+    transport:async url=>Response.json({campaign_id:999999990,totals:{
       visits_count:4,registrations_count:2,first_deposits_count:1,deposits_sum:10,
       wager:30,ngr:0,sb_ngr:-16.79,depositing_players_count:1,ggr:1}})};
   const save=fields=>site.handle(new Request(base+admin,{method:'POST',headers,body:new URLSearchParams(fields)}),options);
-  const read=async()=> (await site.handle(new Request(base+admin,{headers}),options)).text();
-  const banner=()=>site.redirect(new Request(base+'/go/soccermatchtoday',{headers:{accept:'text/html','user-agent':'Mozilla/5.0 ExampleBrowser'}}),{geo:{country:{code:'NZ'}}},options);
-  a.equal((await banner()).status,404);
+  const read=async()=>{
+    const html=await (await site.handle(new Request(base+admin,{headers}),options)).text();
+    surface(html);return html;
+  };
   a.match(await read(),/Pre-launch figures/);
   a.equal((await save({action:'settle',key:'2026-12-mtd',revision:1,ref:'xx',amount:70,verified:'yes'})).status,409);
   a.equal((await save(issue)).status,200);
-  const setup={action:'settings',version:1,start:'2026-12-20',renew:'yes',enabled:'yes',countries:'NZ'};
-  a.equal((await save(setup)).status,409);
-  a.equal((await save({...setup,approved:'yes',countries:'US'})).status,409);
-  a.equal((await save({...setup,approved:'yes'})).status,303);
+  const setup={action:'settings',version:1,start:'2026-12-20',renew:'yes'};
+  a.equal((await save({...setup,start:'2026-12-19'})).status,409);
+  a.equal((await save(setup)).status,303);
   a.equal((await save({...setup,version:2,start:'2026-12-18'})).status,409);
-  a.equal((await banner()).status,302); // Do not follow the returned redirect.
   now+=60000;
   const opened=await read();
   a.doesNotMatch(opened,/Pre-launch figures/);
   a.match(opened,/2026-12-trial/);
-  a.match(opened,/Banner clicks<\/dt><dd class="">1/);
+  a.match(opened,/Tracked visits<\/dt><dd class="">4/);
   const settlement={action:'settle',key:'2026-12-trial',revision:1,verified:'yes',ref:'smt-202612',amount:'15.75'};
   a.equal((await save(settlement)).status,409);
   now=Date.parse('2027-01-25T22:00:00Z');
@@ -154,5 +220,25 @@ test('Prelaunch, trial, renewal and statement have distinct scopes and the banne
   a.equal((await save({...settlement,action:'pay',ref:'pay-123',revision:revision+1})).status,303);
   a.match(await read(),/Recorded payment · pay-123/);
   a.equal((await save({...revoke,version:2})).status,303);
-  a.equal((await banner()).status,404);
+});
+test('a missing or invalid private campaign binding cannot fall back to account totals',async t=>{
+  const f=fixture(t), store=memoryStore();
+  for(const bad of [null,{}, {id:''},{id:'12,45'},{id:'-1'}]){
+    if(bad)await store.update('binding/soccermatchtoday',()=>bad);
+    let called=false;
+    const res=await site.handle(new Request(base+admin,{headers:{cookie:f.owner}}),
+      {env:process.env,production:true,connect:()=>store,transport:()=>{called=true;throw Error()}});
+    a.equal(res.status,503);a.equal(called,false);surface(await res.text());
+  }
+});
+test('private pages normalize alternate links and reject posts with extra parameters',async t=>{
+  const f=fixture(t);
+  for(const path of [admin,dashboard]){
+    for(const url of ['https://www.thorshall.gg'+path,base+path+'/?utm_source=chatgpt.com']){
+      const res=await site.handle(new Request(url),{production:true,env:process.env});
+      a.equal(res.status,303);a.equal(new URL(res.headers.get('location'),base).href,base+path);
+    }
+    a.equal((await f.hit(path+'?action=issue',f.owner,issue)).status,400);
+  }
+  a.equal(f.calls.length,0);
 });

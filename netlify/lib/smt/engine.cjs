@@ -2,7 +2,6 @@
 const L=require('./ledger.cjs');
 const R=require('./report.cjs');
 const T=require('./transport.cjs');
-const C=require('./clicks.cjs');
 const {settings}=require('./config.cjs');
 
 function createEngine({env,store,clock=Date.now,transport}){
@@ -32,8 +31,6 @@ function createEngine({env,store,clock=Date.now,transport}){
     return R.publicData({...L.view(db),mode:'Direct API',now:L.iso(clock()),
       problem:Object.values(db.attempts).some(x=>!x.ok)});
   }
-  // Reads of our redirect counters never trigger an upstream report request.
-  // Keep the two cutoffs distinct when reports lag behind redirects.
   async function dashboard(db){
     const view=partner(db);
     if(plan.checking){
@@ -45,21 +42,11 @@ function createEngine({env,store,clock=Date.now,transport}){
       if(!view.rows.length)view.offline=true;
       return view;
     }
-    const now=clock(), asOf=L.iso(now);
+    const {asOf}=view;
     const period=L.plan(plan,asOf.slice(0,7)).find(p=>p.from<asOf&&asOf<p.end);
-    if(!period)return view;
-    const row=view.rows.find(r=>r.key===period.key);
-    if(row&&row.to>=asOf)return view;
-    const count=await C.counts({store,config,from:period.from,to:asOf});
-    if(row){
-      if(count!=null&&(row.clicks==null||count>=row.clicks)){
-        row.clicks=count;
-        row.clicksTo=asOf;
-      }
-    }else{
-      // The active period can start before either source has its first event.
-      // Keep earlier reports accessible without showing them as today's totals.
-      view.awaiting={key:period.key,from:period.from,to:asOf,clicks:count};
+    if(period&&!view.rows.some(r=>r.key===period.key)){
+      // Do not display the preceding period's totals before the first report.
+      view.awaiting={key:period.key,from:period.from,to:asOf};
     }
     return view;
   }
@@ -68,21 +55,12 @@ function createEngine({env,store,clock=Date.now,transport}){
     L.check(!checking||month===L.iso(now).slice(0,7),'Only the current month is available before launch.');
     const periods=L.reads(plan,month,now);
     try{
-      const data=await Promise.all(periods.map(async p=>{
-        const [metrics,clicks]=await Promise.all([
-          T.readDirect({campaignId:id,token:env.RAINBET_STATISTIC_TOKEN,from:p.from,to:p.to},transport),
-          C.counts({store,config,from:p.from,to:p.to})
-        ]);
-        return {p,metrics,clicks};
-      }));
+      const data=await Promise.all(periods.map(async p=>({
+        p,metrics:await T.readDirect({campaignId:id,token:env.RAINBET_STATISTIC_TOKEN,from:p.from,to:p.to},transport)
+      })));
       return await update(db=>{
         if(db.attempts[month]?.time>now)return false;
-        for(const {p,metrics,clicks} of data){
-          const previous=db.rows[p.key], last=previous?.history.at(-1);
-          const savedCount=last?.to===p.to?previous?.extra?.clicks:null;
-          L.snapshot(db,p,p.to,metrics,source,now);
-          db.rows[p.key].extra={clicks:clicks??savedCount??null};
-        }
+        for(const {p,metrics} of data)L.snapshot(db,p,p.to,metrics,source,now);
         db.attempts[month]={time:now,ok:true};
       });
     }catch{

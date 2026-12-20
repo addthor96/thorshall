@@ -78,7 +78,6 @@ function snapshot(db,period,to,data,source,now){
   row.checked=iso(now);
   const suspect=Object.values(vals).every(x=>x===0||x==='0.00'||x===null) && source!=='API';
   row.history.push({to,at:iso(now),metrics:vals,source,suspect});
-  delete row.extra;
   return true
 }
 // A trial can finish partway through a billing month. Older ledgers allowed
@@ -123,7 +122,7 @@ function view(db,owner=false){
   const rows=Object.values(db.rows).map(r=>{
     const last=r.history.at(-1), remaining=balance(r),confirmed=monthlyStatement(r);
     return {key:r.key,from:r.from,end:r.end,month:r.month,share:r.share,checked:r.checked,
-      history:r.history.map(h=>h.suspect?{...h,metrics:Object.fromEntries(Object.keys(h.metrics).map(k=>[k,null]))}:h),extra:{clicks:r.extra?.clicks??null},
+      history:r.history.map(h=>h.suspect?{...h,metrics:Object.fromEntries(Object.keys(h.metrics).map(k=>[k,null]))}:h),
       confirmed:!confirmed?null:owner?confirmed:{amount:confirmed.amount,partner:confirmed.partner,at:confirmed.at},
       ...(owner?{monthEnd:iso(bounds(r.month)[1])}:{}),
       remaining:remaining==null?null:money(remaining),revised:r.revisions.length,prior:owner?r.revisions:undefined,
