@@ -231,13 +231,13 @@ function renderPeriods(data,{showCampaignId=false,management=false}={}){
   const rows=data.awaiting||!data.rows.length?[emptyPeriod(data),...data.rows]:data.rows;
   return [...rows].reverse().map(r=>renderPeriod(r,rows,data.config,data.demo,showCampaignId&&!management,management)).join('');
 }
-function render(data,{snapshot=false,showCampaignId=false}={}){
+function render(data,{snapshot=false,showCampaignId=false,signOut=''}={}){
   const {demo,refreshFailed}=data;
   return `<header><div class="wrap bar"><div class="logo">${brand}</div>
     <div class="descriptor">${snapshot?'Campaign snapshot':TITLE}</div>
-    <div class="access">${demo?'<span class="sample">Demo data</span>':''}<span class="lock">${icon('lock')}View only</span></div>
+    <div class="access">${demo?'<span class="sample">Demo data</span>':''}${signOut&&!snapshot?`<div class="exit">${signOut}</div>`:''}</div>
   </div></header>
-  <main class="wrap">${refreshFailed?'<div class="alert">A report update failed. Check the dates on the saved figures.</div>':''}
+  <main class="wrap">${refreshFailed?`<div class="alert">${data.rows.length?'A report update failed. Check the dates on the saved figures.':'The latest report is unavailable. No figures have been verified yet.'}</div>`:''}
     ${renderPeriods(data,{showCampaignId:showCampaignId&&!snapshot})}
   </main>`
 }

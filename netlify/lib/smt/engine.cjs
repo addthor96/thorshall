@@ -3,6 +3,7 @@ const L=require('./ledger.cjs');
 const R=require('./report.cjs');
 const T=require('./transport.cjs');
 const {settings}=require('./config.cjs');
+class RecordedFailure extends Error {}
 
 function createEngine({env,store,clock=Date.now,transport}){
   const config=settings(env);
@@ -29,7 +30,7 @@ function createEngine({env,store,clock=Date.now,transport}){
   });
   function partner(db){
     return R.publicData({...L.view(db),mode:'Direct API',now:L.iso(clock()),
-      problem:Object.values(db.attempts).some(x=>!x.ok)});
+      problem:Object.entries(db.attempts).some(([month,x])=>!x.ok&&(!checking||month===L.iso(clock()).slice(0,7)))});
   }
   async function dashboard(db){
     const view=partner(db);
@@ -63,12 +64,12 @@ function createEngine({env,store,clock=Date.now,transport}){
         for(const {p,metrics} of data)L.snapshot(db,p,p.to,metrics,source,now);
         db.attempts[month]={time:now,ok:true};
       });
-    }catch{
+    }catch(error){
       await update(db=>{
         if(db.attempts[month]?.time>now)return false;
-        db.attempts[month]={time:now,ok:false};
+        db.attempts[month]={time:now,ok:false,issue:T.issueCode(error)};
       });
-      throw Error('Update unavailable. Last successful report retained.');
+      throw new RecordedFailure('Update unavailable. Last successful report retained.');
     }
   }
   async function syncDue(){
@@ -94,4 +95,4 @@ function createEngine({env,store,clock=Date.now,transport}){
   }
   return Object.freeze({read,sync,syncDue,partner,dashboard,account,config});
 }
-module.exports={createEngine};
+module.exports={createEngine,RecordedFailure};

@@ -172,7 +172,8 @@ test('one-time 7smt credentials grant only the partner view and revocation rejec
   const body=await page.text();clean(body,password,cookie,f.owner);
   a.match(body,/<title>[^<]*t7smt-dashboard[^<]*<\/title>/);
   surface(body,true);a.match(body,/Tracked visits/);
-  a.match(body,/View only/);a.match(body,/\$2,528\.15/);a.match(body,/-\$12\.50/);
+  a.doesNotMatch(body,/View only|>Admin</i);
+  a.match(body,/<button>Sign out<\/button>/);a.match(body,/\$2,528\.15/);a.match(body,/-\$12\.50/);
   a.match(body,/Sportsbook NGR<\/dt>\s*<dd[^>]*>\$0\.00/);
   a.doesNotMatch(body,/Owner tools|viewer-password|\/admin\/7smt|value="(?:issue|revoke|sync)"|playrainbet\.com/);
   a.equal((await f.hit(admin,cookie)).status,303);
@@ -196,7 +197,7 @@ test('owner snapshot contains only the authenticated partner projection',async t
   const html=await response.text();clean(html,password,f.owner);
   a.match(response.headers.get('content-disposition'),/attachment;.*filename=.*\.html/i);
   a.match(html,/Tracked visits/);a.match(html,/\$2,528\.15/);
-  a.doesNotMatch(html,/<script|<form|\/admin\/7smt|viewer-password|playrainbet\.com|name="amount"/);
+  a.doesNotMatch(html,/View only|>Admin<|Sign out|<script|<form|\/admin\/7smt|viewer-password|playrainbet\.com|name="amount"/);
 });
 test('Prelaunch, trial, renewal and statement have distinct scopes without redirect setup',async t=>{
   const f=fixture(t),store=configured(), origin=base,headers={origin,cookie:f.owner};
@@ -284,7 +285,7 @@ test('T7 accepts the existing owner password before viewer setup and after revoc
     a.equal((await require('../functions/admin-dashboard').handler(event)).statusCode,200);
     const page=await (await f.hit(dashboard,cookie)).text();
     clean(page,cookie);surface(page,true);
-    a.match(page,/Tracked visits/);a.match(page,/href="\/admin\/7smt"/);
+    a.match(page,/Tracked visits/);a.doesNotMatch(page,/View only|>Admin<|\/admin\/7smt/i);
     a.match(page,/stats-session\?logout=1/);
     return cookie;
   };
@@ -325,6 +326,33 @@ test('T7 management has one campaign title, a matching style policy and private 
     a.equal(page.status,200);
     a.doesNotMatch(await page.text(),/class="workspace|class="pane"|id="jump-|Set trial dates|\.workspace:has|value="sync"/);
   }
+});
+
+test('a failed refresh saves only its category, stays private, and clears on recovery',async t=>{
+  const f=fixture(t),store=configured();
+  let status=403;
+  const transport=async()=>status===200?Response.json({totals:{
+    visits_count:0,registrations_count:0,deposits_sum:0,wager:0,ngr:0,sb_ngr:0
+  }}):new Response('private upstream body '+secrets.RAINBET_STATISTIC_TOKEN,{status});
+  const open=(route,fields)=>site.handle(new Request(base+route,{
+    method:fields?'POST':'GET',headers:{cookie:f.owner,origin:base},body:fields?new URLSearchParams(fields):undefined
+  }),{production:true,clock:()=>ms,env:process.env,transport,connect:()=>store});
+  const sync=()=>open(admin,{action:'sync',month:'2026-12'});
+  const failed=await sync();
+  a.equal(failed.headers.get('location'),admin+'#checks');
+  const doc=await store.get('reports/smt-999999990-check');
+  a.deepEqual(doc.attempts['2026-12'],{time:ms,ok:false,issue:'http_403'});
+  const management=await (await open(admin)).text();
+  a.match(management,/id="checks"[^]*HTTP 403/);
+  const partner=await (await open(dashboard)).text();
+  a.match(partner,/No figures have been verified yet/);
+  a.doesNotMatch(partner,/HTTP 403|http_403|reporting permissions|Refresh month|View only|>Admin</);
+  for(const body of [JSON.stringify(doc),management,partner])clean(body,'private upstream body');
+  status=200;
+  a.equal((await sync()).status,303);
+  const restored=await (await open(admin)).text();
+  a.doesNotMatch(restored,/Could not refresh|HTTP 403/);
+  a.match(restored,/\$0\.00/);
 });
 
 test('T7 admin sign-in identifies the destination to the owner',async t=>{

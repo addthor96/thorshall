@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readDirect } = require('../lib/smt/transport.cjs');
+const { readDirect,issueCode,issueText } = require('../lib/smt/transport.cjs');
 const opts = { token:'test-only', campaignId:999999990, from:'2026-12-01T00:00:00.000Z', to:'2026-12-20T00:00:00.000Z' };
 const core = { visits_count:9, registrations_count:4, first_deposits_count:1,
   deposits_sum:'58.50', wager:{amount:'2,528.15',currency:'USD'}, ggr:5 };
@@ -74,6 +74,41 @@ test('a generic column error gets only the established legacy retry', async () =
   await assert.rejects(read());
   assert.equal(calls.length,2);
   assert.deepEqual(calls[1].columns,calls[0].columns.filter(k => k !== 'depositing_players_count'));
+});
+
+test('column validation may use list wording, with the same dates and scope on retry', async () => {
+  const {calls,read} = fixture([422,{errors:{columns:['is not included in the list']}}],
+    [200,report({ngr:'-1.2345678900',sb_ngr:'0.0000000000'})]);
+  const m = await read();
+  assert.equal(m.depositors,null);
+  assert.equal(m.ngr,'-1.23456789');
+  assert.equal(m.sbNgr,'0.00000000');
+  const expected = new URLSearchParams(calls[0].params);
+  expected.delete('columns[]','depositing_players_count');
+  assert.equal(String(calls[1].params),String(expected));
+});
+
+test('equivalent UTC instants work, differing values and missing totals remain errors',async()=>{
+  const obj={...report({}),from:'2026-12-01T00:00:00.000000+00:00',to:opts.to};
+  assert.equal((await fixture([200,obj]).read()).visits,9);
+  for (const [status,body,code] of [
+    [200,{...obj,from:'2026-12-01T00:00:00.000001+00:00'},'dates'],
+    [200,report({ngr:'1.0000000010'}),'precision'],
+    [200,report({wager:null}),'wager'],
+    [200,{rows:[],total_count:0},'empty'],
+    [200,{rows:{totals:{data:[]}}},'empty'],
+    [200,{...obj,campaign_id:1},'campaign'],
+    [200,{...obj,currency:'EUR'},'currency'],
+    [200,{...obj,success:false},'upstream'],
+    [200,'<html>private</html>','json'],
+    [302,{},'redirect'],[401,{},'http_401'],[403,{},'http_403'],
+    [422,'{bad','http_422'],[429,{},'http_429'],[503,{},'http_503']
+  ]) {
+    const {read}=fixture([status,body],[status,body]);
+    await assert.rejects(read(),error=>issueCode(error)===code);
+  }
+  assert.equal(issueCode(new Error('private')),'save');
+  assert.doesNotMatch(issueText('private'),/private/);
 });
 
 test('no column retries on unrelated validation, ambiguous errors, or service failures', async () => {

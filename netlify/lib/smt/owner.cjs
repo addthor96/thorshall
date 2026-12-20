@@ -2,6 +2,7 @@
 // Rendered only after site.handle has verified the admin session.
 const {ORIGIN,PATH}=require('./config.cjs');
 const {renderPeriods,brand,icon,esc,cash}=require('./report.cjs');
+const {issueText}=require('./transport.cjs');
 const L=require('./ledger.cjs');
 const day=86400000;
 const date=v=>new Date(v).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
@@ -49,10 +50,12 @@ function trialPanel({cfg,version,form,today,start,locked}){
     <p>These dates control reporting. SoccerMatchToday manages ad placement and geographic restrictions.</p>`);
 }
 
-function dataPanel({db,form,view,canSync,minMonth,maxMonth}){
+function dataPanel({db,form,view,canSync,minMonth,maxMonth,failed}){
   const row=view.rows[0],last=row?.snapshots.at(-1);
   const state=value=>!last?'Unchecked':value==null?tag('Missing'):tag('Available',true);
+  const issues=failed.map(([month,attempt])=>`<p><strong>${esc(month)} · ${time(attempt.time)}</strong><br>${esc(issueText(attempt.issue))}</p>`).join('');
   return card(`${glyph.pulse}Latest API report`,`
+    ${issues}
     <p>${last?'Figures through '+time(row.to)+'. Zero counts as a reported value.':'No verified report available yet.'}</p>
     <dl class="facts">${line('Casino NGR',state(last?.ngr))}${line('Sportsbook NGR',state(last?.sbNgr))}
     ${line('Depositing players',state(row?.depositors))}</dl>`)
@@ -107,10 +110,10 @@ function renderOwner({cfg,view,db,now,form,hidden}){
   const minMonth=cfg.start?cfg.start.slice(0,7):today.slice(0,7);
   const maxMonth=ended&&!cfg.renew?L.iso(start+30*day-1).slice(0,7):today.slice(0,7);
   const canSync=db&&L.plan(db.config,maxMonth).some(p=>Date.parse(p.from)<now);
-  const failed=Object.entries(db?.attempts||{}).filter(([m,a])=>!a.ok&&(cfg.start||m===maxMonth)).map(([m])=>esc(m));
+  const failed=Object.entries(db?.attempts||{}).filter(([m,a])=>!a.ok&&(cfg.start||m===maxMonth)).sort((a,b)=>b[1].time-a[1].time);
   const alert=!db?'Reporting token unavailable. Check the server configuration.':
-    failed.length?'Could not refresh '+failed.join(', ')+'. The last saved figures are shown when available.':'';
-  const ctx={cfg,view,db,now,form,hidden,today,start,locked,canSync,minMonth,maxMonth,version:hidden('version',cfg.version)};
+    failed.length?'Could not refresh '+failed.map(([m])=>esc(m)).join(', ')+'. The last saved figures are shown when available.':'';
+  const ctx={cfg,view,db,now,form,hidden,today,start,locked,canSync,minMonth,maxMonth,failed,version:hidden('version',cfg.version)};
   const links=[['overview',glyph.overview,'Overview'],['access',icon('lock'),'Partner access','Access'],['trial',icon('calendar'),'Trial &amp; renewal','Trial'],
     ['statements',glyph.statement,'Statements'],['checks',glyph.pulse,'Data checks','Checks']];
   const content=(key,html)=>`<section class="pane" id="${key}" tabindex="-1" aria-labelledby="jump-${key}">${html}</section>`;

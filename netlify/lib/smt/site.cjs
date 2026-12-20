@@ -1,6 +1,6 @@
 'use strict';
 const {createHash,createHmac,randomBytes}=require('node:crypto');
-const {createEngine}=require('./engine.cjs');
+const {createEngine,RecordedFailure}=require('./engine.cjs');
 const auth=require('../stats-auth.js');
 const {ORIGIN,TITLE,PATH,LEGACY_PATHS,ADMIN,binding}=require('./config.cjs');
 const L=require('./ledger.cjs');
@@ -41,7 +41,7 @@ function login(failed=false){
     ${form('login')}<label for="key">Dashboard password</label>
     <input type="password" id="key" name="password" autocomplete="current-password" required>
     <button class="primary">Sign in</button></form>
-    <small>Read-only dashboard · Four-hour viewer sessions</small></main>`,failed?401:200);
+    <small>Viewer sessions last four hours.</small></main>`,failed?401:200);
 }
 async function parse(request){
   if(!/^application\/x-www-form-urlencoded(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')||'')||
@@ -185,7 +185,9 @@ async function handle(request,options){
         else if(['settle','pay'].includes(f.action))await app.account(f.action,{...f,verified:f.verified==='yes'});
         else return stop(400);
         return back(null,ADMIN+(f.action==='sync'?'':'#statements'));
-      }catch{return notice(f.action==='sync'?'Could not update this period. Check the selected month and campaign dates. Saved figures are retained.':
+      }catch(error){
+        if(error instanceof RecordedFailure)return back(null,ADMIN+'#checks');
+        return notice(f.action==='sync'?'Could not update this period. Check the selected month and campaign dates. Saved figures are retained.':
         'Check the saved statement, amount and unique reference before retrying. The page may have changed.')}
     }
     let db=app?await app.read():null;
@@ -203,9 +205,8 @@ async function handle(request,options){
         'Content-Disposition':`attachment; filename="SoccerMatchToday-${L.iso(now).slice(0,10)}.html"`}});
     }
     if(admin)return page(renderOwner({cfg,view,db,now,form,hidden}),200,true);
-    const body=render(view,{showCampaignId:true});
-    const control=owner?`<a href="${ADMIN}">Admin</a> · <a href="/.netlify/functions/stats-session?logout=1">Sign out</a>`:form('logout')+'<button>Sign out</button></form>';
-    return page(body.replace('View only</span>',`View only</span><div class="exit">${control}</div>`));
+    const signOut=owner?'<a href="/.netlify/functions/stats-session?logout=1">Sign out</a>':form('logout')+'<button>Sign out</button></form>';
+    return page(render(view,{showCampaignId:true,signOut}));
   }catch{return stop(503)}
 }
 async function refresh({production,env,connect,clock=Date.now,transport}){

@@ -13,9 +13,52 @@ const OPTIONAL = new Set(['depositing_players_count', 'ngr', 'sb_ngr', 'ggr', 'f
 const ALIAS = new Map([['ftd_count','first_deposits_count'], ['casino_ggr','ggr'], ['casino_ngr','ngr']]);
 const COUNT = new Set(['visits','registrations','ftd','depositors']);
 const isRecord = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-class ReportError extends Error {}
-function requireThat(ok, reason = 'Incomplete or ambiguous campaign report. No figures were saved.') {
-  if (!ok) throw new ReportError(reason);
+// Only these identifiers can reach the admin report. Never store a response
+// body, upstream error string, URL, credentials or client exception.
+const ISSUES = Object.freeze({
+  token: 'The server reporting token has an invalid format.',
+  redirect: 'The reporting service redirected the request. The redirect was blocked.',
+  timeout: 'The reporting service timed out. Try again later.',
+  network: 'The server could not read the reporting service response. Try again later.',
+  size: 'The campaign report exceeded the response size limit.',
+  json: 'The reporting service returned an unreadable report instead of valid JSON.',
+  upstream: 'The API returned an error or an unfinished report. Try again later.',
+  empty: 'The API returned an empty report. No financial totals were confirmed.',
+  totals: 'The API response did not include a single set of campaign totals.',
+  campaign: 'The report did not match the selected campaign.',
+  dates: 'The report dates could not be verified against the requested UTC period.',
+  currency: 'The report currency did not match USD.',
+  visits: 'The report is missing the tracked visits count.',
+  registrations: 'The report is missing the registration count.',
+  deposits: 'The report is missing the deposit total.',
+  wager: 'The report is missing the wager total.',
+  precision: 'A reported amount has more than eight significant decimal places.',
+  format: 'The report contains incomplete, duplicate or conflicting values.',
+  save: 'The dashboard could not validate or save the report.',
+  401: 'The API rejected authentication. Check the server reporting token.',
+  403: 'The API denied access. Check reporting permissions for this campaign.',
+  400: 'The API rejected the report request. Check its dates and selected fields.',
+  422: 'The API rejected the report parameters. Check which fields it supports.',
+  429: 'The API rate limit was reached. Wait before refreshing again.'
+});
+function issueText(code) {
+  if (typeof code === 'string' && /^http_[2-5]\d\d$/.test(code)) {
+    const status = code.slice(5);
+    return 'HTTP ' + status + ' · ' + (ISSUES[status] || 'The reporting service did not return a usable report.');
+  }
+  if (typeof code === 'string' && Object.hasOwn(ISSUES,code)) return ISSUES[code];
+  return 'Select Refresh month to run a new check.';
+}
+class ReportError extends Error {
+  constructor(code) { super(issueText(code)); this.code = code; }
+}
+function issueCode(error) {
+  if (!(error instanceof ReportError)) return 'save';
+  const code = error.code;
+  return typeof code === 'string' && (Object.hasOwn(ISSUES,code) || /^http_[2-5]\d\d$/.test(code)) ? code : 'format';
+}
+function requireThat(ok, code = 'format') {
+  if (!ok) throw new ReportError(code);
 }
 
 // The calling code can safely display a failure without revealing a response,
@@ -26,20 +69,20 @@ async function request(transport, url, options, consume) {
   try {
     const deadline = new Promise((_, reject) => {
       timer = setTimeout(() => {
-        reject(new ReportError('Report request timed out.'));
+        reject(new ReportError('timeout'));
         controller.abort();
       }, 15000);
     });
     const work = async () => {
       const response = await transport(url, { ...options, redirect:'manual',
         cache:'no-store', credentials:'omit', signal:controller.signal });
-      requireThat(!response.redirected, 'Unexpected redirect. Request stopped.');
+      requireThat(!response.redirected && !(response.status>=300 && response.status<400), 'redirect');
       return consume(response);
     };
     return await Promise.race([work(), deadline]);
   } catch (error) {
     if (error instanceof ReportError) throw error;
-    throw new ReportError('Could not read the report service response. Check the connection and retry.');
+    throw new ReportError('network');
   } finally {
     clearTimeout(timer);
     controller.abort();
@@ -47,10 +90,8 @@ async function request(transport, url, options, consume) {
 }
 
 async function limitedBody(response, columnError = false) {
-  requireThat(response.status === 200 || columnError, [401,403].includes(response.status)
-    ? 'Report access denied. Check your session or reporting token.'
-    : 'Report service unavailable. Please retry later.');
-  const reason = 'Campaign report exceeds the supported size.';
+  requireThat(response.status === 200 || columnError, 'http_' + response.status);
+  const reason = 'size';
   requireThat(!(Number(response.headers?.get?.('content-length')) > MAX_BYTES), reason);
   if (!response.body?.getReader) {
     const body = await response.text();
@@ -112,11 +153,11 @@ function parseJson(text, preserveDecimals = false) {
 function noError(obj) {
   requireThat(isRecord(obj));
   for (const key of ['ok','success','available']) {
-    requireThat(!Object.hasOwn(obj,key) || obj[key] === true);
+    requireThat(!Object.hasOwn(obj,key) || obj[key] === true,'upstream');
   }
-  requireThat(!['error','failed','pending','processing'].includes(String(obj.status).toLowerCase()));
+  requireThat(!['error','failed','pending','processing'].includes(String(obj.status).toLowerCase()),'upstream');
   for (const v of [obj.error,obj.errors]) {
-    requireThat(!v || (typeof v === 'object' && Object.keys(v).length === 0));
+    requireThat(!v || (typeof v === 'object' && Object.keys(v).length === 0),'upstream');
   }
 }
 
@@ -136,8 +177,11 @@ function metricValue(raw, field) {
     requireThat(/^\d+(?:\.0+)?$/.test(decimal) && Number.isSafeInteger(Number(decimal)));
     return Number(decimal);
   }
-  requireThat((decimal.split('.')[1]?.length || 0) <= 8, 'Unsupported precision in report. Check the source.');
-  return decimal;
+  // A fixed-width decimal can include padding beyond ledger precision.
+  // Strip only trailing zeros beyond the eighth place, never round a value.
+  const exact = decimal.replace(/(\.\d{8})0+$/, '$1');
+  requireThat((exact.split('.')[1]?.length || 0) <= 8, 'precision');
+  return exact;
 }
 
 function parseTotals(data, campaignId, bounds) {
@@ -150,20 +194,20 @@ function parseTotals(data, campaignId, bounds) {
       if (!isRecord(context)) continue;
       for (const key of ['from','to']) {
         if (Object.hasOwn(context,key)) {
-          requireThat(instant(context[key]) === bounds[key], 'Report dates differ from the requested interval.');
+          requireThat(instant(context[key]) === bounds[key], 'dates');
         }
       }
       for (const id of ['campaign_id','campaignId']) {
-        if (Object.hasOwn(context,id)) requireThat(context[id] === campaignId);
+        if (Object.hasOwn(context,id)) requireThat(context[id] === campaignId,'campaign');
       }
       for (const key of ['campaign_ids','campaign_ids[]','campaignIds']) {
         if (!Object.hasOwn(context,key)) continue;
         const ids = context[key];
-        requireThat(Array.isArray(ids) && ids.length === 1 && ids[0] === campaignId);
+        requireThat(Array.isArray(ids) && ids.length === 1 && ids[0] === campaignId,'campaign');
       }
-      requireThat(!['account','all','all_campaigns'].includes(String(context.scope).toLowerCase()));
+      requireThat(!['account','all','all_campaigns'].includes(String(context.scope).toLowerCase()),'campaign');
       for (const key of ['currency','conversion_currency']) {
-        if (Object.hasOwn(context,key)) requireThat(context[key] === 'USD');
+        if (Object.hasOwn(context,key)) requireThat(context[key] === 'USD','currency');
       }
     }
   }
@@ -182,13 +226,17 @@ function parseTotals(data, campaignId, bounds) {
     }
   }
   visit(data);
-  requireThat(candidates.length === 1);
+  if (!candidates.length && Array.isArray(data.rows) && !data.rows.length && data.total_count === '0') {
+    throw new ReportError('empty');
+  }
+  requireThat(candidates.length === 1,'totals');
   let raw = candidates[0];
   if (isRecord(raw) && Object.hasOwn(raw,'data')) {
     examine(raw);
     requireThat(!Object.keys(raw).some(key => FIELDS.has(key) || ALIAS.has(key)));
     raw = raw.data;
   }
+  if (Array.isArray(raw) && !raw.length) throw new ReportError('empty');
   if (Array.isArray(raw) && raw.length === 1) raw = raw[0];
   const metrics = {};
   function collect(key,val) {
@@ -210,14 +258,15 @@ function parseTotals(data, campaignId, bounds) {
     examine(raw);
     for (const [key,value] of Object.entries(raw)) collect(key,value);
   }
-  for (const key of ['visits','registrations','deposits','wager']) requireThat(metrics[key] != null);
+  for (const key of ['visits','registrations','deposits','wager']) requireThat(metrics[key] != null,key);
   return Object.fromEntries(Array.from(FIELDS.values(), key => [key, metrics[key] ?? null]));
 }
 
 function instant(value) {
+  if (typeof value === 'string') value = value.replace(/\+00:00$/, 'Z').replace(/(\.\d{3})0+Z$/, '$1Z');
   requireThat(typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(value)
     && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === (value.includes('.') ? value : value.slice(0,-1) + '.000Z'),
-    'Invalid report date. Use UTC.');
+    'dates');
   return Date.parse(value);
 }
 
@@ -233,7 +282,7 @@ async function rejectedColumns(response) {
     const names = words.map(w => ALIAS.get(w) || w).filter(w => FIELDS.has(w));
     const reason = lower.replace(/_/g,' ');
     if (/\b(?:campaign|token|date|from|currency|authentication|credentials|account|range)\b/.test(reason)
-      || !/\b(?:unsupported|invalid|unknown|unrecognized|denied|forbidden|not (?:available|allowed|supported|valid|recognized|permitted|authorized)|does not exist|not a valid choice)\b/.test(reason)) return false;
+      || !/\b(?:unsupported|invalid|unknown|unrecognized|denied|forbidden|not (?:available|allowed|supported|valid|recognized|permitted|authorized|included in the list)|does not exist|not a valid choice)\b/.test(reason)) return false;
     if (!names.length) {
       // Older endpoints can reject the extended selection without naming
       // the unsupported column. Try only the site's known baseline once.
@@ -275,11 +324,11 @@ async function rejectedColumns(response) {
 async function readDirect({token,campaignId,from,to} = {}, transport = global.fetch) {
   requireThat((typeof campaignId === 'string' || Number.isSafeInteger(campaignId))
     && /^[1-9]\d{0,15}$/.test(String(campaignId)) && Number.isSafeInteger(Number(campaignId)),
-    'Invalid campaign ID.');
+    'campaign');
   const bounds = {from:instant(from), to:instant(to)};
-  requireThat(bounds.from < bounds.to, 'Report end must follow its start.');
+  requireThat(bounds.from < bounds.to, 'dates');
   requireThat(typeof token === 'string' && token.length <= 8192
-    && /^(?:(?:Bearer|Token) )?[!-~]+$/i.test(token), 'Invalid reporting token.');
+    && /^(?:(?:Bearer|Token) )?[!-~]+$/i.test(token), 'token');
   const params = new URLSearchParams({
     async:'false', from, to, exchange_rates_date:'2019-01-01', conversion_currency:'USD'
   });
@@ -301,20 +350,30 @@ async function readDirect({token,campaignId,from,to} = {}, transport = global.fe
         return null;
       }
       if (columnRetries < 3 && [400,422].includes(response.status)) {
-        const rejected = await rejectedColumns(response);
+        const rejected = await rejectedColumns(response).catch(error=>{
+          if (error instanceof ReportError) throw error;
+          return null;
+        });
         if (rejected && rejected.every(key => !omitted.has(key))) {
           rejected.forEach(key => omitted.add(key));
           columnRetries++;
           return null;
         }
       }
-      const metrics = parseTotals(parseJson(await limitedBody(response),true), String(campaignId), bounds);
+      const body = await limitedBody(response);
+      let data;
+      try { data = parseJson(body,true); }
+      catch (error) {
+        if (error instanceof ReportError) throw error;
+        throw new ReportError('json');
+      }
+      const metrics = parseTotals(data, String(campaignId), bounds);
       for (const key of omitted) metrics[FIELDS.get(key)] = null;
       return metrics;
     });
     if (result !== null) return result;
   }
-  throw new ReportError('Report access denied.');
+  throw new ReportError('upstream');
 }
 
-module.exports = {readDirect};
+module.exports = {readDirect, issueCode, issueText};
