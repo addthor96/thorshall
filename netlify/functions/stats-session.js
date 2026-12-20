@@ -2,9 +2,12 @@
 
 const {
   COOKIE_NAME,
-  SESSION_SECONDS,
+  SMT_COOKIE,
+  GSC_COOKIE,
   authenticate,
-  createSession,
+  sessionCookie,
+  expiredCookie,
+  readCookie,
   isAuthorized,
   isConfigured
 } = require("../lib/stats-auth");
@@ -95,11 +98,22 @@ exports.handler = async function (event) {
   }
 
   if (query.logout === "1") {
+    // Do not fall back into a separate viewer session after signing out.
+    const cookies = event.headers?.cookie || event.headers?.Cookie;
+    const other = [SMT_COOKIE, GSC_COOKIE].filter(name => readCookie(cookies, name));
+    if (other.length) {
+      return {
+        statusCode: 303,
+        headers: headers({ Location: "/" }),
+        multiValueHeaders: { "Set-Cookie": [COOKIE_NAME, ...other].map(expiredCookie) },
+        body: ""
+      };
+    }
     return {
       statusCode: 303,
       headers: headers({
         Location: "/",
-        "Set-Cookie": `${COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`
+        "Set-Cookie": expiredCookie(COOKIE_NAME)
       }),
       body: ""
     };
@@ -128,7 +142,7 @@ exports.handler = async function (event) {
         statusCode: 303,
         headers: headers({
           Location: returnTo,
-          "Set-Cookie": `${COOKIE_NAME}=${encodeURIComponent(createSession(grantedAccess))}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`
+          "Set-Cookie": sessionCookie(grantedAccess)
         }),
         body: ""
       };

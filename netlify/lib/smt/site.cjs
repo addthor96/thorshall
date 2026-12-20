@@ -35,7 +35,7 @@ function login(failed=false){
     ${form('login')}<label for="key">Dashboard password</label>
     <input type="password" id="key" name="password" autocomplete="current-password" required>
     <button class="primary">Sign in</button></form>
-    <small>Read-only dashboard · Four-hour session</small></main>`,failed?401:200);
+    <small>Read-only dashboard · Four-hour viewer sessions</small></main>`,failed?401:200);
 }
 function exportButton(){
   return `${form('snapshot')}<button>Download partner snapshot</button></form>`;
@@ -88,7 +88,7 @@ async function parse(request){
 
 // Partner passwords are generated here, shown once and stored only as a keyed
 // digest. Both rotation and revocation invalidate all existing viewer cookies.
-const COOKIE='__Host-smt_session', TTL=4*60*60;
+const COOKIE=auth.SMT_COOKIE, TTL=4*60*60;
 const cookie=(value,age=TTL)=>`${COOKIE}=${value}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Strict`;
 function sign(env,purpose,value){
   const key=env.STATS_SESSION_SECRET||env.DASHBOARD_SESSION_SECRET;
@@ -208,10 +208,14 @@ async function handle(request,options){
     let f;
     if(post){
       try{f=await parse(request)}catch{return stop(400)}
-      if(!admin&&f.action==='logout')return back(cookie('',0));
-      if(!admin&&f.action!=='login')return stop(403);
+      if(!admin){
+        if(f.action==='logout')return owner?back(null,'/.netlify/functions/stats-session?logout=1'):back(cookie('',0));
+        if(f.action!=='login')return stop(403);
+        // Owner access does not depend on a partner password having been issued.
+        if(auth.authenticate(f.password||'','admin')==='admin')return back(auth.sessionCookie('admin'));
+      }
     }
-    const token=cookies.split(/;\s*/).find(s=>s.startsWith(COOKIE+'='))?.slice(COOKIE.length+1);
+    const token=auth.readCookie(cookies,COOKIE);
     if(!admin&&!owner&&!post&&!token)return login();
     const store=connect(), now=clock(), {campaign,key,cfg,env}=await state(store,source);
     if(!admin&&post){
@@ -256,7 +260,7 @@ async function handle(request,options){
     if(admin)body=body.replace('View only</span>','Owner</span>').replace(TITLE+'</div>','Campaign admin</div>')
       .replace('<main class="wrap">','<main class="wrap">'+panel(cfg,view,db,now));
     else{
-      const control=owner?`<a href="${ADMIN}">Admin</a>`:form('logout')+'<button>Sign out</button></form>';
+      const control=owner?`<a href="${ADMIN}">Admin</a> · <a href="/.netlify/functions/stats-session?logout=1">Sign out</a>`:form('logout')+'<button>Sign out</button></form>';
       body=body.replace('View only</span>',`View only</span><div class="exit">${control}</div>`);
     }
     return page(body);

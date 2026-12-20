@@ -1,54 +1,5 @@
-const crypto = require("crypto");
-
-const COOKIE_NAME = "th_gsc_session";
+const gsc = require("../lib/gsc-auth");
 const SITE_URL = process.env.GSC_SITE_URL || "sc-domain:thorshall.gg";
-
-function envSecret() {
-  return process.env.DASHBOARD_SESSION_SECRET ||
-    process.env.GSC_OAUTH_STATE_SECRET ||
-    "";
-}
-
-function safeEqual(a, b) {
-  const aa = Buffer.from(String(a));
-  const bb = Buffer.from(String(b));
-  return aa.length === bb.length && crypto.timingSafeEqual(aa, bb);
-}
-
-function sign(value) {
-  return crypto.createHmac("sha256", envSecret()).update(value).digest("base64url");
-}
-
-function readCookie(header, name) {
-  const cookies = String(header || "").split(";");
-  for (const cookie of cookies) {
-    const index = cookie.indexOf("=");
-    if (index < 0) continue;
-    if (cookie.slice(0, index).trim() === name) {
-      return decodeURIComponent(cookie.slice(index + 1).trim());
-    }
-  }
-  return "";
-}
-
-function validSession(event) {
-  const token = readCookie(event.headers?.cookie || event.headers?.Cookie, COOKIE_NAME);
-  const [payload, signature] = token.split(".");
-  if (!payload || !signature || !envSecret()) return false;
-  if (!safeEqual(sign(payload), signature)) return false;
-  try {
-    const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    return Number(decoded.exp) > Math.floor(Date.now() / 1000);
-  } catch {
-    return false;
-  }
-}
-
-function validAiKey(event) {
-  const configured = process.env.GSC_AI_ACCESS_KEY || "";
-  const supplied = event.queryStringParameters?.key || "";
-  return Boolean(configured && supplied && safeEqual(supplied, configured));
-}
 
 function json(statusCode, body) {
   return {
@@ -218,10 +169,10 @@ async function getSitemaps(accessToken) {
 }
 
 exports.handler = async function (event) {
-  if (!process.env.DASHBOARD_PASSWORD || !envSecret()) {
+  if (!gsc.configured()) {
     return json(503, { ok: false, error: "Dashboard security is not configured." });
   }
-  if (!validSession(event) && !validAiKey(event)) {
+  if (!gsc.reportAccess(event)) {
     return json(401, { ok: false, error: "Unauthorized" });
   }
 

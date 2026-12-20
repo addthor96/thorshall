@@ -4,6 +4,8 @@ const crypto = require("crypto");
 const { partners } = require("./partner-campaigns");
 
 const COOKIE_NAME = "th_stats_session";
+const SMT_COOKIE = "__Host-smt_session";
+const GSC_COOKIE = "th_gsc_session";
 const SESSION_SECONDS = 60 * 60 * 8;
 const CREATOR_ACCESS = new Set(["manuel", "piyush", "radhika", "arshan", "mithra", "ayush", ...Object.keys(partners)]);
 const VALID_ACCESS = new Set(["admin", ...CREATOR_ACCESS]);
@@ -39,6 +41,14 @@ function createSession(access = "admin") {
     exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS
   })).toString("base64url");
   return `${payload}.${sign(payload)}`;
+}
+
+function sessionCookie(access) {
+  return `${COOKIE_NAME}=${encodeURIComponent(createSession(access))}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`;
+}
+
+function expiredCookie(name) {
+  return `${name}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
 }
 
 function readCookie(header, name) {
@@ -113,7 +123,12 @@ function unauthorized() {
 
 module.exports = {
   COOKIE_NAME,
+  SMT_COOKIE,
+  GSC_COOKIE,
   SESSION_SECONDS,
+  sessionCookie,
+  expiredCookie,
+  readCookie,
   adminPassword,
   authenticate,
   createSession,

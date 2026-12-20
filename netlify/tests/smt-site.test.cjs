@@ -262,3 +262,47 @@ test('private pages normalize alternate links and reject posts with extra parame
   }
   a.equal(f.calls.length,0);
 });
+
+test('T7 accepts the existing owner password before viewer setup and after revocation',async t=>{
+  const f=fixture(t);
+  const form=login(secrets.STATS_ADMIN_PASSWORD);
+  const blocked=await f.hit(dashboard,'',form,'https://other.invalid');
+  a.equal(blocked.status,403);a.equal(blocked.headers.get('set-cookie'),null);
+  for(const password of ['', 'not-an-admin-password']){
+    const rejected=await f.hit(dashboard,'',login(password));
+    a.equal(rejected.status,401);a.equal(rejected.headers.get('set-cookie'),null);
+    clean(await rejected.text());
+  }
+  const enter=async(existing='')=>{
+    const r=await f.hit(dashboard,existing,form);
+    a.equal(r.status,303);a.equal(r.headers.get('location'),dashboard);
+    const header=r.headers.get('set-cookie');clean(header);
+    a.match(header,/^th_stats_session=.*; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800$/);
+    const cookie=header.split(';')[0];
+    const event={headers:{cookie}};
+    a.equal(auth.sessionAccess(event),'admin');
+    a.equal((await require('../functions/admin-dashboard').handler(event)).statusCode,200);
+    const page=await (await f.hit(dashboard,cookie)).text();
+    clean(page,cookie);surface(page,true);
+    a.match(page,/Tracked visits/);a.match(page,/href="\/admin\/7smt"/);
+    a.match(page,/stats-session\?logout=1/);
+    return cookie;
+  };
+  const cookie=await enter();
+  a.equal(f.calls.length,0);
+  const password=await passwordFor(f);
+  const viewer=(await f.hit(dashboard,'',login(password))).headers.get('set-cookie').split(';')[0];
+  const management=await f.hit(admin,cookie);
+  a.equal(management.status,200);
+  a.equal((await f.hit(admin,cookie,revoke)).status,303);
+  a.equal((await f.hit(dashboard,'',login(password))).status,401);
+  await enter(signed('t1'));
+  const end=await f.hit(dashboard,cookie,{action:'logout'});
+  a.equal(end.headers.get('location'),'/.netlify/functions/stats-session?logout=1');
+  const result=await require('../functions/stats-session').handler({
+    headers:{cookie:cookie+'; '+viewer+'; th_gsc_session=old'},queryStringParameters:{logout:'1'}
+  });
+  const expired=result.multiValueHeaders['Set-Cookie'];
+  a.deepEqual(expired.map(s=>s.split('=')[0]).sort(),[auth.COOKIE_NAME,auth.SMT_COOKIE,auth.GSC_COOKIE].sort());
+  for(const value of expired)a.match(value,/Max-Age=0/);
+});

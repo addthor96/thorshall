@@ -1,54 +1,5 @@
-const crypto = require("crypto");
-
-const COOKIE_NAME = "th_gsc_session";
-const SESSION_SECONDS = 60 * 60 * 8;
-
-function envSecret() {
-  return process.env.DASHBOARD_SESSION_SECRET ||
-    process.env.GSC_OAUTH_STATE_SECRET ||
-    "";
-}
-
-function safeEqual(a, b) {
-  const aa = Buffer.from(String(a));
-  const bb = Buffer.from(String(b));
-  return aa.length === bb.length && crypto.timingSafeEqual(aa, bb);
-}
-
-function sign(value) {
-  return crypto.createHmac("sha256", envSecret()).update(value).digest("base64url");
-}
-
-function makeSession() {
-  const payload = Buffer.from(JSON.stringify({
-    exp: Math.floor(Date.now() / 1000) + SESSION_SECONDS
-  })).toString("base64url");
-  return `${payload}.${sign(payload)}`;
-}
-
-function readCookie(header, name) {
-  const cookies = String(header || "").split(";");
-  for (const cookie of cookies) {
-    const index = cookie.indexOf("=");
-    if (index < 0) continue;
-    const key = cookie.slice(0, index).trim();
-    if (key === name) return decodeURIComponent(cookie.slice(index + 1).trim());
-  }
-  return "";
-}
-
-function validSession(event) {
-  const token = readCookie(event.headers?.cookie || event.headers?.Cookie, COOKIE_NAME);
-  const [payload, signature] = token.split(".");
-  if (!payload || !signature || !envSecret()) return false;
-  if (!safeEqual(sign(payload), signature)) return false;
-  try {
-    const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    return Number(decoded.exp) > Math.floor(Date.now() / 1000);
-  } catch {
-    return false;
-  }
-}
+const auth = require("../lib/stats-auth");
+const gsc = require("../lib/gsc-auth");
 
 function headers(extra = {}) {
   return {
@@ -56,7 +7,7 @@ function headers(extra = {}) {
     "Cache-Control": "no-store, private",
     "X-Robots-Tag": "noindex, nofollow, noarchive",
     "X-Frame-Options": "DENY",
-    "Referrer-Policy": "no-referrer",
+    "Referrer-Policy": "same-origin",
     "Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     ...extra
   };
@@ -86,7 +37,7 @@ input:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(239,200,101,.12)}
 <main class="card">
 <div class="brand">Thor's Hall</div>
 <h1>Private GSC Dashboard</h1>
-<p class="sub">Enter the dashboard password to view private Search Console performance.</p>
+<p class="sub">Sign in to view private Search Console performance.</p>
 ${notice}
 <form method="post" action="/.netlify/functions/gsc-dashboard">
 <label for="password">Password</label>
@@ -229,45 +180,41 @@ function escapeHtml(value) {
 }
 
 exports.handler = async function (event) {
-  const password = process.env.DASHBOARD_PASSWORD || "";
-  if (!password || !envSecret()) {
-    return {
-      statusCode: 503,
-      headers: headers(),
-      body: loginPage("Dashboard security variables are not configured.")
-    };
-  }
-
   if (event.queryStringParameters?.logout === "1") {
+    const owner = auth.isAuthorized(event, "admin");
     return {
-      statusCode: 302,
+      statusCode: 303,
       headers: headers({
-        "Location": "/.netlify/functions/gsc-dashboard",
-        "Set-Cookie": `${COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`
+        Location: owner ? "/.netlify/functions/stats-session?logout=1" : "/gsc-dashboard",
+        "Set-Cookie": auth.expiredCookie(auth.GSC_COOKIE)
       }),
       body: ""
     };
   }
-
+  if (!gsc.configured()) {
+    return { statusCode: 503, headers: headers(), body: loginPage("Dashboard security variables are not configured.") };
+  }
   if (event.httpMethod === "POST") {
-    const params = new URLSearchParams(event.body || "");
-    const supplied = params.get("password") || "";
-    if (safeEqual(supplied, password)) {
-      return {
-        statusCode: 302,
-        headers: headers({
-          "Location": "/.netlify/functions/gsc-dashboard",
-          "Set-Cookie": `${COOKIE_NAME}=${encodeURIComponent(makeSession())}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`
-        }),
-        body: ""
-      };
+    const host = event.headers?.host || event.headers?.Host;
+    const origin = event.headers?.origin || event.headers?.Origin;
+    if (!host || origin !== `https://${host}`) {
+      return { statusCode: 403, headers: headers(), body: loginPage("Please sign in from this website.") };
     }
-    return { statusCode: 401, headers: headers(), body: loginPage("Incorrect password.") };
+    const body = event.body || "";
+    if (body.length > 8192) return { statusCode: 413, headers: headers(), body: "Request too large." };
+    const params = new URLSearchParams(event.isBase64Encoded ? Buffer.from(body, "base64").toString("utf8") : body);
+    const cookie = gsc.loginCookie(params.get("password"));
+    if (!cookie) return { statusCode: 401, headers: headers(), body: loginPage("Incorrect password.") };
+    return {
+      statusCode: 303,
+      headers: headers({ Location: "/gsc-dashboard", "Set-Cookie": cookie }),
+      body: ""
+    };
   }
+  return { statusCode: 200, headers: headers(), body: gsc.authorized(event) ? dashboardPage() : loginPage() };
+};
 
-  if (!validSession(event)) {
-    return { statusCode: 200, headers: headers(), body: loginPage() };
-  }
-
-  return { statusCode: 200, headers: headers(), body: dashboardPage() };
+exports.config = {
+  path: "/.netlify/functions/gsc-dashboard",
+  rateLimit: { windowLimit: 30, windowSize: 60, aggregateBy: ["ip", "domain"] }
 };
