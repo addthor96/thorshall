@@ -24,19 +24,28 @@ const tag=(text,good=false)=>`<span class="state${good?' good':''}">${esc(text)}
 const line=(title,content)=>`<div><dt>${title}</dt><dd>${content}</dd></div>`;
 const card=(heading,content)=>`<section class="panel editor"><h2>${heading}</h2>${content}</section>`;
 
-function accessPanel({cfg,version,form}){
-  const active=Boolean(cfg.digest);
-  const issue=`${form('issue')}${version}<button class="primary">${active?'Rotate viewer password':'Create viewer password'}</button></form>`;
-  const revoke=`${form('revoke')}${version}<button class="danger">Revoke viewer access</button></form>`;
-  return card(`${icon('lock')}Partner access ${tag(active?'Active':'Off',active)}`,`
-    <p>The viewer password gives SoccerMatchToday read-only access to this campaign.</p>
-    <div class="address"><span>Partner dashboard</span><a href="${PATH}">${ORIGIN+PATH} ${glyph.external}</a></div>
-    ${active?`<details class="manage"><summary>Manage password ${icon('arrow')}</summary>
-      <p>Both actions sign out all viewers. Rotating the password replaces it immediately.</p>
-      <div class="tools">${issue}${revoke}</div></details>`:issue}`)
-  +card('Sharing the dashboard',`<ol><li>Review the figures in <a href="${PATH}">Partner view</a>.</li>
-    <li>Save the viewer password when you create it. It appears only once.</li>
-    <li>Share the link and viewer password privately. Sessions last four hours.</li></ol>`);
+function accessPanel({cfg,version,form,now}){
+  const active=Boolean(cfg.digest), pending=cfg.invite?.expires>now;
+  const button=(action,text,kind='')=>`${form(action)}${version}<button class="${kind}">${text}</button></form>`;
+  const invite=button('invite',pending?'Replace setup link':'Create setup link','primary');
+  const cancel=pending?button('cancel-invite','Cancel link'):'';
+  const issue=button('issue',active?'Rotate viewer password':'Create viewer password');
+  const revoke=button('revoke','Revoke viewer access','danger');
+  return card(`${icon('lock')}Partner access ${tag(active?'Active':pending?'Pending':'Off',active)}`,`
+    <p>Let SoccerMatchToday choose a password for read-only access to this campaign.</p>
+    ${pending?`<div class="address"><span>Setup link pending</span>Expires ${time(cfg.invite.expires)}
+      <p>Replacing the link immediately cancels the previous one.</p></div>`:''}
+    ${active?'<p>The current password works until the new one is set. Changing the password signs out all viewers.</p>':''}
+    <div class="tools invite-tools">${invite}${cancel}</div>
+    ${active||pending?`<details class="manage"><summary>Manage access ${icon('arrow')}</summary>
+      <p>Generating a password or revoking access signs out all viewers and cancels any setup link.</p>
+      <div class="tools">${issue}${active?revoke:''}</div></details>`:
+      `<div class="manual-option"><p>Prefer to generate a password yourself?</p>${issue}</div>`}`)
+  +card('Sharing the dashboard',`<ol>
+    <li>Copy the setup link when it appears. It’s shown only once.</li>
+    <li>Send it privately to SoccerMatchToday. It expires after 24 hours or when they save a password.</li>
+    <li>They sign in at the address below. Sessions last four hours.</li></ol>
+    <div class="address"><span>Regular sign-in</span><a href="${PATH}">${ORIGIN+PATH} ${glyph.external}</a></div>`);
 }
 
 function trialPanel({cfg,version,form,today,start,locked}){

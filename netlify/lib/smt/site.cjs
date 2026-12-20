@@ -1,5 +1,5 @@
 'use strict';
-const {createHash,createHmac,randomBytes}=require('node:crypto');
+const {createHash,randomBytes}=require('node:crypto');
 const {createEngine,RecordedFailure}=require('./engine.cjs');
 const auth=require('../stats-auth.js');
 const {ORIGIN,TITLE,PATH,LEGACY_PATHS,ADMIN,binding}=require('./config.cjs');
@@ -8,6 +8,8 @@ const {render,esc,brand,prelaunch,snapshotPage}=require('./report.cjs');
 const css=require('./style.cjs');
 const {renderOwner}=require('./owner.cjs');
 const artwork=require('./banner.cjs');
+const invitations=require('./invitations.cjs');
+const {SETUP,sign}=invitations;
 const ownerCss=css+require('./owner-style.cjs');
 const hash=sheet=>createHash('sha256').update(sheet).digest('base64');
 const styleHash=hash(css);
@@ -47,11 +49,11 @@ const follow=`(()=>{
   document.addEventListener('visibilitychange',check);
   setInterval(check,15000);
 })();`;
-const followHash=hash(follow);
-function page(body,status=200,admin=false,live=false){
+function page(body,status=200,admin=false,live=false,script=''){
+  if(live)script=follow;
   const headers={...(admin?ownerHeaders:baseHeaders),'Content-Type':'text/html; charset=utf-8'};
-  if(live)headers['Content-Security-Policy']+=`; script-src 'sha256-${followHash}'`;
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${admin?'T7 · SoccerMatchToday admin':TITLE} · Thor’s Hall</title><style>${admin?ownerCss:css}</style></head><body>${body}${live?'<script>'+follow+'</script>':''}</body></html>`,
+  if(script)headers['Content-Security-Policy']+=`; script-src 'sha256-${hash(script)}'`;
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${admin?'T7 · SoccerMatchToday admin':TITLE} · Thor’s Hall</title><style>${admin?ownerCss:css}</style></head><body>${body}${script?'<script>'+script+'</script>':''}</body></html>`,
     {status,headers});
 }
 const hidden=(key,value)=>`<input type="hidden" name="${esc(key)}" value="${esc(value)}">`;
@@ -86,29 +88,23 @@ async function parse(request){
   return fields;
 }
 
-// Partner passwords are generated here, shown once and stored only as a keyed
-// digest. Both rotation and revocation invalidate all existing viewer cookies.
+// Every viewer cookie is bound to the current verifier. Issuing a setup
+// link leaves it valid, while a password change or revocation invalidates it.
 const COOKIE=auth.SMT_COOKIE, TTL=4*60*60;
 const cookie=(value,age=TTL)=>`${COOKIE}=${value}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Strict`;
-function sign(env,purpose,value){
-  const key=env.STATS_SESSION_SECRET||env.DASHBOARD_SESSION_SECRET;
-  L.check(key?.length>=32,'Session unavailable.');
-  return createHmac('sha256',key).update('smt/'+env.SMT_CAMPAIGN_ID+'/'+purpose+'/'+value).digest('base64url');
-}
 function hasAccess(env,digest,token,now){
   if(!digest||!token||!/^\d{13}\.[\w-]{43}$/.test(token))return false;
   const [exp,sig]=token.split('.');
   return Number(exp)>now&&Number(exp)<=now+TTL*1000&&auth.safeEqual(sign(env,'view',digest+'/'+exp),sig);
 }
-const initial=()=>({version:0,digest:null,start:'',renew:false});
+const initial=()=>({version:0,digest:null,salt:null,invite:null,start:'',renew:false});
 function saved(row){
   if(row===null)return initial();
   L.check(Number.isSafeInteger(row?.version)&&row.version>=1&&
-    (row.digest===null||/^[\w-]{43}$/.test(row.digest))&&
     (row.start===''||/^20\d\d-\d\d-\d\d$/.test(row.start))&&
     typeof row.renew==='boolean','Unavailable settings.');
-  const {version,digest,start,renew}=row;
-  return {version,digest,start,renew};
+  const {version,start,renew}=row;
+  return {version,start,renew,...invitations.readAccess(row)};
 }
 async function state(store,source){
   const campaign=await binding(store);
@@ -123,13 +119,17 @@ function reportEnv(env,cfg){
     SMT_REPORTING_ENABLED:'yes',SMT_CHECK_ONLY:cfg.start?'no':'yes',
     SMT_START_DATE:cfg.start,SMT_CONTINUE:cfg.renew?'yes':'no'};
 }
-function change(row,f,env,now,password){
+function change(row,f,env,now,secret){
   const cfg=saved(row), today=L.iso(now).slice(0,10);
   L.check(f.version===String(cfg.version),'Stale form.');
-  if(f.action==='issue'){
-    cfg.digest=sign(env,'password',password);
-  }else if(f.action==='revoke'){
-    cfg.digest=null;
+  if(f.action==='invite'){
+    cfg.invite=invitations.pending(env,secret,now);
+  }else if(f.action==='cancel-invite'){
+    cfg.invite=null;
+  }else if(f.action==='issue'||f.action==='revoke'){
+    cfg.digest=f.action==='issue'?sign(env,'password',secret):null;
+    cfg.salt=null;
+    cfg.invite=null;
   }else if(f.action==='settings'){
     const start=f.start||'';
     if(start!==cfg.start){
@@ -151,7 +151,7 @@ function notice(text,status=409){
 function issued(password){
   return page(`<main class="login panel"><div class="logo">${brand}</div><h1>Viewer password</h1>
     <p>Copy this password now. It’s shown once. Share it privately with SoccerMatchToday.</p>
-    <code id="viewer-password">${esc(password)}</code><a class="back" href="${ADMIN}#access">Back to campaign</a></main>`);
+    <code id="viewer-password">${esc(password)}</code><a class="back" href="${ADMIN}?return=access#access">Back to campaign</a></main>`);
 }
 async function handle(request,options){
   const {production,env:source,connect,clock=Date.now,transport}=options;
@@ -159,7 +159,7 @@ async function handle(request,options){
     const url=new URL(request.url),route=url.pathname.replace(/\/$/,'');
     const legacy=LEGACY_PATHS.includes(route);
     const path=legacy?PATH:route;
-    if(!production||![ADMIN,PATH].includes(path))return stop();
+    if(!production||![ADMIN,PATH,SETUP].includes(path))return stop();
     const read=request.method==='GET'||request.method==='HEAD';
     if(read&&url.origin==='https://www.thorshall.gg')return back(null,ORIGIN+path);
     if(url.origin!==ORIGIN)return stop();
@@ -170,6 +170,14 @@ async function handle(request,options){
     const admin=path===ADMIN, post=request.method==='POST';
     if(!post&&request.method!=='GET'&&request.method!=='HEAD')return stop(405);
     if(post&&request.headers.get('origin')!==ORIGIN)return stop(403);
+    if(path===SETUP){
+      if(read)return invitations.opening(page);
+      let fields;
+      try{fields=await parse(request)}catch{return stop(400)}
+      if(!['check','activate'].includes(fields.action))return stop(403);
+      const store=connect();
+      return await invitations.redeem({page,fields,store,clock,saved,...await state(store,source)});
+    }
     const cookies=request.headers.get('cookie')||'';
     const owner=auth.isAuthorized({headers:{cookie:cookies}},'admin');
     if(admin&&!owner)return post?stop(403):back(null,'/.netlify/functions/stats-session?return='+encodeURIComponent(ADMIN));
@@ -193,16 +201,19 @@ async function handle(request,options){
     if(!admin&&!owner&&!post&&!token)return login();
     const store=connect(), now=clock(), {campaign,key,cfg,env}=await state(store,source);
     if(!admin&&post){
-      if(!cfg.digest||!f.password||!auth.safeEqual(cfg.digest,sign(env,'password',f.password)))return login(true);
+      if(!cfg.digest||!f.password||!auth.safeEqual(cfg.digest,await invitations.digest(env,f.password,cfg.salt)))return login(true);
       const exp=now+TTL*1000;
       return back(cookie(exp+'.'+sign(env,'view',cfg.digest+'/'+exp)));
     }
     if(!admin&&!owner&&!hasAccess(env,cfg.digest,token,now))return login();
-    if(admin&&post&&['settings','issue','revoke'].includes(f.action)){
-      const password=f.action==='issue'?randomBytes(24).toString('base64url'):null;
-      try{await store.update(key,row=>change(row,f,env,now,password))}
+    if(admin&&post&&['settings','issue','revoke','invite','cancel-invite'].includes(f.action)){
+      const secret=f.action==='invite'?randomBytes(32).toString('base64url'):
+        f.action==='issue'?randomBytes(24).toString('base64url'):null;
+      let next;
+      try{next=await store.update(key,row=>change(row,f,env,now,secret))}
       catch{return notice('Changes were not confirmed. Reload the campaign and check the dates and access settings.')}
-      return password?issued(password):back(null,ADMIN+(f.action==='settings'?'#trial':'#access'));
+      if(f.action==='invite')return invitations.showLink(page,secret,next.invite.expires);
+      return f.action==='issue'?issued(secret):back(null,ADMIN+(f.action==='settings'?'#trial':'#access'));
     }
     const e=reportEnv(env,cfg);
     const app=e.RAINBET_STATISTIC_TOKEN?createEngine({env:e,store,clock,transport}):null;

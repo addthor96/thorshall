@@ -276,6 +276,10 @@ button.primary:hover{background:#f5ce8f}
 .login input,.login button{width:100%;padding:12px}
 .login button{margin-top:14px}
 .login .alert{margin:15px 0 0}
+.login .setup-return{display:inline-block;margin-top:20px}
+.login #hint{margin-top:8px;line-height:1.5}
+.login #setup-link{font-size:13px;line-height:1.6;margin-bottom:0}
+.login button:focus-visible,.login input:focus-visible{outline:2px solid var(--gold)}
 .login small{display:block;color:var(--muted);margin-top:24px}
 .exit button{border:0;background:transparent;padding:6px;font-size:13px}
 .admin{margin-bottom:40px;padding:18px 22px;overflow-wrap:anywhere}

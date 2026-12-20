@@ -109,7 +109,12 @@ button.danger:hover{background:#422629}
 .editor summary .icon{margin-left:auto}
 .editor details[open]>summary{padding-bottom:14px}
 .editor details[open] details:not([open]) summary .icon{transform:none}
-.editor .manage .tools{margin-top:18px}
+.editor .manage .tools,.editor .invite-tools{margin-top:18px}
+.editor .manual-option{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.editor .manual-option form{margin-top:10px}
+#access .address:last-child{margin-bottom:0}
+#access .address p{margin-top:6px;font-size:13px}
+#access .address a{overflow-wrap:anywhere}
 .editor .bill>summary .icon{margin-left:4px}
 .bill small{display:block;color:var(--muted);font-size:12px;margin-top:4px;font-weight:400}
 .bill-body{border:1px solid var(--line);background:#11161c;padding:19px 21px;border-radius:10px}
