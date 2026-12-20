@@ -1,6 +1,6 @@
 'use strict';
 // Rendered only after site.handle has verified the admin session.
-const {ORIGIN,PATH}=require('./config.cjs');
+const {ORIGIN,PATH,ADMIN}=require('./config.cjs');
 const {renderPeriods,brand,icon,esc,cash}=require('./report.cjs');
 const {issueText}=require('./transport.cjs');
 const L=require('./ledger.cjs');
@@ -9,6 +9,9 @@ const date=v=>new Date(v).toLocaleDateString('en-GB',{day:'numeric',month:'short
 const time=v=>date(v)+' · '+L.iso(v).slice(11,16)+' UTC';
 const mark=path=>`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
 const glyph={
+  banner:mark('M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6 M16 8a1 1 0 1 0 2 0 1 1 0 1 0-2 0'),
+  monitor:mark('M2 4h20v13H2z M8 21h8 M12 17v4'),
+  phone:mark('M6 2h12v20H6z M11 19h2'),
   back:mark('M20 12H4m7-7-7 7 7 7'),
   exit:mark('M10 4H4v16h6 M9 12h12m-5-5 5 5-5 5'),
   external:mark('M14 4h6v6m0-6L10 14M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4'),
@@ -113,7 +116,35 @@ function statementPanel({cfg,db,now,form,hidden}){
     ${items.join('')||'<p>No trial reports yet.</p>'}`);
 }
 
-function renderOwner({cfg,view,db,now,form,hidden}){
+function bannerPanel(banner,hidden){
+  if(banner?.unavailable)return card('Banner preview','<p>Could not load the saved artwork. Please reload this page.</p>');
+  const fields=`<form class="artwork-form" action="${ADMIN}" method="post" enctype="multipart/form-data">
+    ${hidden('action','banner')}${hidden('version',banner?.version||0)}
+    <label>Campaign link<input type="url" name="destination" autocomplete="off" required></label>
+    <div class="input-pair">
+      <label>Desktop · 728 × 90<input type="file" name="desktop" accept="image/png,image/webp" required></label>
+      <label>Mobile · 320 × 100<input type="file" name="mobile" accept="image/png,image/webp" required></label>
+    </div>
+    <p>Use PNG or standard lossy WebP at 1× or 2× size, up to 256 KB per image.</p>
+    <button class="primary">${banner?'Replace private preview':'Save private preview'}</button>
+  </form>`;
+  if(!banner)return card(`${glyph.banner}Banner preview ${tag('Admin only')}`,
+    '<p>Save both images and the direct Rainbet campaign link here for private testing.</p>'+fields);
+  const sample=(key,title,w,h)=>`<figure class="panel ad-proof">
+    <figcaption>${glyph[key==='desktop'?'monitor':'phone']}${title}<span>${w} × ${h}</span></figcaption>
+    <div class="ad-stage"><a href="${esc(banner.url)}" target="_blank" rel="sponsored nofollow noopener" referrerpolicy="origin"
+       aria-label="Open the ${key} Rainbet campaign in a new tab">
+      <img width="${w}" height="${h}" src="${banner[key]}" alt="Rainbet football betting. View odds. 18+. Gamble responsibly. Affiliate ad by Thor’s Hall.">
+    </a></div>
+  </figure>`;
+  return `<div class="proof-intro"><h2>Banner preview ${tag('Admin only')}</h2>
+    <p>Each image opens the live campaign in a new tab. Rainbet may count a test click as a visit.</p></div>
+    ${sample('desktop','Desktop',728,90)}${sample('mobile','Mobile',320,100)}
+    <div class="proof-bottom"><a class="check-link" href="#checks">${glyph.pulse}Check tracked visits ${icon('arrow')}</a>
+    <details class="panel editor change-art"><summary>Replace banner ${icon('arrow')}</summary>${fields}</details></div>`;
+}
+
+function renderOwner({cfg,view,db,now,form,hidden,banner}){
   const today=L.iso(now).slice(0,10),start=Date.parse(cfg.start);
   const locked=Boolean(cfg.start&&cfg.start<=today);
   const ended=locked&&now>=start+30*day;
@@ -126,7 +157,7 @@ function renderOwner({cfg,view,db,now,form,hidden}){
     failed.length?'Could not refresh '+failed.map(([m])=>esc(m)).join(', ')+'. The last saved figures are shown when available.':'';
   const ctx={cfg,view,db,now,form,hidden,today,start,locked,canSync,minMonth,maxMonth,failed,version:hidden('version',cfg.version)};
   const links=[['overview',glyph.overview,'Overview'],['access',icon('lock'),'Partner access','Access'],['trial',icon('calendar'),'Trial &amp; renewal','Trial'],
-    ['statements',glyph.statement,'Statements'],['checks',glyph.pulse,'Data checks','Checks']];
+    ['statements',glyph.statement,'Statements'],['checks',glyph.pulse,'Data checks','Checks'],['banner',glyph.banner,'Banner']];
   const content=(key,html)=>`<section class="pane" id="${key}" tabindex="-1" aria-labelledby="jump-${key}">${html}</section>`;
   return `<header><div class="wrap bar"><div class="logo">${brand}</div><span class="descriptor">T7 · Campaign admin</span>
     <nav class="access" aria-label="Admin navigation"><a href="/admin">${glyph.back}Admin</a>
@@ -144,6 +175,7 @@ function renderOwner({cfg,view,db,now,form,hidden}){
       ${content('trial',trialPanel(ctx))}
       ${content('statements',statementPanel(ctx))}
       ${content('checks',dataPanel(ctx))}
+      ${content('banner',bannerPanel(banner,hidden))}
     </main>`;
 }
 module.exports={renderOwner};

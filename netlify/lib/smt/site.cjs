@@ -7,6 +7,7 @@ const L=require('./ledger.cjs');
 const {render,esc,brand,prelaunch,snapshotPage}=require('./report.cjs');
 const css=require('./style.cjs');
 const {renderOwner}=require('./owner.cjs');
+const artwork=require('./banner.cjs');
 const ownerCss=css+require('./owner-style.cjs');
 const hash=sheet=>createHash('sha256').update(sheet).digest('base64');
 const styleHash=hash(css);
@@ -26,7 +27,7 @@ function back(cookie,path=PATH){
   return new Response(null,{status:303,headers});
 }
 const ownerHeaders={...baseHeaders,
-  'Content-Security-Policy':baseHeaders['Content-Security-Policy'].replace(styleHash,hash(ownerCss))
+  'Content-Security-Policy':baseHeaders['Content-Security-Policy'].replace(styleHash,hash(ownerCss))+'; img-src data:'
 };
 // Only authenticated report GETs receive this fixed, CSP-pinned script.
 // Read the page after the server's five-minute poll. Never replay a POST,
@@ -172,6 +173,12 @@ async function handle(request,options){
     const cookies=request.headers.get('cookie')||'';
     const owner=auth.isAuthorized({headers:{cookie:cookies}},'admin');
     if(admin&&!owner)return post?stop(403):back(null,'/.netlify/functions/stats-session?return='+encodeURIComponent(ADMIN));
+    if(admin&&post&&/^multipart\/form-data;/i.test(request.headers.get('content-type')||'')){
+      const store=connect(),campaign=await binding(store);
+      try{await artwork.save(request,store,campaign.id)}
+      catch{return notice('Banner not saved. Check the campaign link and the two image sizes, then reopen the banner tab.')}
+      return back(null,ADMIN+'#banner');
+    }
     let f;
     if(post){
       try{f=await parse(request)}catch{return stop(400)}
@@ -227,7 +234,10 @@ async function handle(request,options){
         'Content-Disposition':`attachment; filename="SoccerMatchToday-${L.iso(now).slice(0,10)}.html"`}});
     }
     const live=!!app&&request.method==='GET';
-    if(admin)return page(renderOwner({cfg,view,db,now,form,hidden}),200,true,live);
+    if(admin){
+      const banner=await artwork.load(store,campaign.id);
+      return page(renderOwner({cfg,view,db,now,form,hidden,banner}),200,true,live);
+    }
     const signOut=owner?'<a href="/.netlify/functions/stats-session?logout=1">Sign out</a>':form('logout')+'<button>Sign out</button></form>';
     return page(render(view,{showCampaignId:true,signOut}),200,false,live);
   }catch{return stop(503)}

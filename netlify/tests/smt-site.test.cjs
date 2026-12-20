@@ -473,3 +473,64 @@ test('only authenticated live reports receive the fixed reload script and CSP ha
     a.doesNotMatch(await r.text(),/<script/);
   }
 });
+
+test('T7 private banner is confined to the authenticated admin page, never an export or partner response',async t=>{
+  const f=fixture(t),store=configured();
+  const opts={env:process.env,clock:()=>ms,production:true,connect:()=>store,
+    transport:async()=>Response.json({totals:{visits_count:1,registrations_count:0,deposits_sum:0,wager:0}})};
+  const send=async(route,cookie,body,origin=base)=>site.handle(new Request(base+route,{
+    method:body?'POST':'GET',headers:{cookie,origin},body
+  }),opts);
+  const url='https://playrainbet.com/dummy_test_only';
+  const raster=(w,h)=>{
+    const b=Buffer.alloc(38);
+    b.write('RIFF');b.writeUInt32LE(b.length-8,4);b.write('WEBPVP8 ',8);
+    b.write('9d012a',23,'hex');b.writeUInt16LE(w,26);b.writeUInt16LE(h,28);
+    return new Blob([b],{type:'image/webp'});
+  };
+  function upload(version='0',href=url){
+    const form=new FormData();
+    form.set('action','banner');form.set('version',version);form.set('destination',href);
+    form.set('desktop',raster(1456,180),'wide.webp');form.set('mobile',raster(640,200),'small.webp');
+    return form;
+  }
+  a.equal((await send(admin,'',upload())).status,403);
+  a.equal((await send(admin,signed('t1'),upload())).status,403);
+  a.equal((await send(admin,f.owner,upload(),'https://other.invalid')).status,403);
+  a.equal((await send(dashboard,f.owner,upload())).status,400);
+  for(const bad of ['javascript:alert(1)',url+'?ref=extra',url+'#bad',url+'/more','https://playrainbet.com.evil.test/x123']){
+    a.equal((await send(admin,f.owner,upload('0',bad))).status,409);
+  }
+  for(const bad of [new Blob(['<svg onload="alert(1)"/>']),raster(728,90),new Blob([Buffer.alloc(540000)])]){
+    const data=upload();data.set('mobile',bad,'small.webp');
+    a.equal((await send(admin,f.owner,data)).status,409);
+  }
+  const path='artwork/999999990';
+  a.equal(await store.get(path),null);
+  const before=await (await send(admin,f.owner)).text();
+  a.match(before,/href="#banner"/);a.match(before,/Save private preview/);
+  const ledger=await store.get('reports/smt-999999990-check');
+  const saved=await send(admin,f.owner,upload());
+  a.equal(saved.status,303);a.equal(saved.headers.get('location'),admin+'#banner');
+  a.equal((await send(admin,f.owner,upload())).status,409);
+  a.equal((await store.get(path)).version,1);
+  a.equal(await store.get('settings/999999990'),null);
+  a.deepEqual(await store.get('reports/smt-999999990-check'),ledger);
+  const owner=await send(admin,f.owner),html=await owner.text();
+  a.match(owner.headers.get('cache-control'),/private, no-store/);
+  a.match(owner.headers.get('content-security-policy'),/img-src data:/);
+  a.equal(html.split(url).length-1,2);
+  a.equal(html.split('href="'+url+'" target="_blank" rel="sponsored nofollow noopener"').length-1,2);
+  a.equal(html.split('src="data:image/webp;base64,').length-1,2);
+  a.doesNotMatch(html,/999999990|<link rel="(?:prefetch|prerender)"/);
+  const issued=await (await send(admin,f.owner,new URLSearchParams(issue))).text();
+  const pass=issued.match(/<code id="viewer-password">([^<]+)<\/code>/)[1];
+  const viewer=(await send(dashboard,'',new URLSearchParams(login(pass)))).headers.get('set-cookie').split(';')[0];
+  a.equal((await send(admin,viewer,upload('1'))).status,403);
+  for(const r of [await send(admin,''),await send(dashboard,''),await send(dashboard,viewer),
+      await send(dashboard,f.owner),await send(admin,f.owner,new URLSearchParams({action:'snapshot'}))]){
+    a.doesNotMatch(await r.text(),/playrainbet\.com|data:image\/webp|jump-banner|artwork-form/);
+  }
+  a.equal((await send(admin,f.owner,upload('1'))).status,303);
+  a.equal((await store.get(path)).version,2);
+});
