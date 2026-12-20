@@ -2,7 +2,7 @@
 const {createHash,createHmac,randomBytes}=require('node:crypto');
 const {createEngine}=require('./engine.cjs');
 const auth=require('../stats-auth.js');
-const {ORIGIN,TITLE,PATH,LEGACY_PATH,ADMIN,binding}=require('./config.cjs');
+const {ORIGIN,TITLE,PATH,LEGACY_PATHS,ADMIN,binding}=require('./config.cjs');
 const L=require('./ledger.cjs');
 const {render,esc,brand,prelaunch,snapshotPage}=require('./report.cjs');
 const css=require('./style.cjs');
@@ -189,12 +189,13 @@ async function handle(request,options){
   const {production,env:source,connect,clock=Date.now,transport}=options;
   try{
     const url=new URL(request.url),route=url.pathname.replace(/\/$/,'');
-    const path=route===PATH.toLowerCase()||route===LEGACY_PATH?PATH:route;
+    const legacy=LEGACY_PATHS.includes(route);
+    const path=legacy?PATH:route;
     if(!production||![ADMIN,PATH].includes(path))return stop();
     const read=request.method==='GET'||request.method==='HEAD';
     if(read&&url.origin==='https://www.thorshall.gg')return back(null,ORIGIN+path);
     if(url.origin!==ORIGIN)return stop();
-    if(read&&route===LEGACY_PATH)return back(null,PATH);
+    if(read&&legacy)return back(null,PATH);
     // Ignore URL parameters. A redirect to the same path can preserve the
     // original query at the edge. Only form bodies may select admin actions.
     if(url.search&&!read)return stop(400);

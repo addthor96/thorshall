@@ -1,7 +1,8 @@
 'use strict';
 const {check,iso}=require('./ledger.cjs');
 const NAME='SoccerMatchToday', ORIGIN='https://thorshall.gg';
-const TITLE='T7-dashboard', PATH='/'+TITLE, LEGACY_PATH='/7smt-dashboard', ADMIN='/admin/7smt';
+const TITLE='t7smt-dashboard', PATH='/'+TITLE, ADMIN='/admin/7smt';
+const LEGACY_PATHS=Object.freeze(['/7smt-dashboard','/T7-dashboard','/t7-dashboard']);
 // Keep existing ledgers in their original store namespace.
 const LEGACY_SUFFIX='59a3087d55a63297f93e4239';
 // This binding lives in the production site's private store. No browser
@@ -30,4 +31,4 @@ function settings(env){
   return Object.freeze({...campaign,start,continued:env.SMT_CONTINUE==='yes',
      scope:'smt-'+id+'-'+start.replaceAll('-','')+'-'+LEGACY_SUFFIX});
 }
-module.exports={settings,ORIGIN,TITLE,PATH,LEGACY_PATH,ADMIN,binding};
+module.exports={settings,ORIGIN,TITLE,PATH,LEGACY_PATHS,ADMIN,binding};

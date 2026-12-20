@@ -4,9 +4,10 @@ http://gentle-mandazi-f0e944.netlify.app/* https://thorshall.gg/:splat 301!
 
 # Thor's Hall canonical redirects — compact site
 /admin.html /admin 301!
-/7smt-dashboard.html /T7-dashboard 301!
-/T7-dashboard.html /T7-dashboard 301!
-/t7-dashboard.html /T7-dashboard 301!
+/t7smt-dashboard.html /t7smt-dashboard 301!
+/7smt-dashboard.html /t7smt-dashboard 301!
+/T7-dashboard.html /t7smt-dashboard 301!
+/t7-dashboard.html /t7smt-dashboard 301!
 /admin/7smt.html /admin/7smt 301!
 /admin /.netlify/functions/admin-dashboard 200!
 # Bonus hunt display and stream source. Editing stays inside the existing /admin workspace.
