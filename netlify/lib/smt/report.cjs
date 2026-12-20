@@ -150,8 +150,10 @@ function chart(r){
 function metrics(list){
   return '<dl class="metrics">'+list.map(([mark,name,val])=>`<div><dt>${icon(mark)}${name}</dt><dd class="${val.startsWith('-')?'negative':''}">${esc(val)}</dd></div>`).join('')+'</dl>'
 }
-function moneyTable(r){
+function moneyTable(r,management){
   const shown=r.confirmed;
+  const checking=management&&r.key.endsWith('-mtd');
+  const headline=shown!=null?cash(shown):checking?'Trial not started':'Pending settlement';
   const owed=r.remaining!=null&&L.cents(r.remaining)<0n;
   const caption=shown!=null?'Confirmed earnings':'Partner earnings';
   const state={inactive:'Pre-launch',confirmed:'Confirmed',paid:'Paid',pending:r.closed?'Month closed':'In progress',closed:'Settled',review:'In review',partial:'Partly paid'}[r.status];
@@ -161,10 +163,10 @@ function moneyTable(r){
       <div><dt>${owed?'Overpaid':'Balance due'}</dt><dd class="${owed?'negative':''}">${owed?cash(String(r.remaining).slice(1)):cash(r.remaining)}</dd></div>
     </dl>`:`<div class="awaiting">${icon('calendar')}Monthly statement<span>${date(r.from,{month:'long',year:'numeric'})}</span></div>`;
   return `<section class="panel earnings">
-    ${ridge}<div class="interior"><div class="row"><h2>${icon('wallet')}${caption}</h2><span class="chip ${r.status}">${state}</span></div>
-    <div class="big${shown==null?' waiting':''}">${shown==null?'Pending settlement':cash(shown)}</div>
+    ${ridge}<div class="interior"><div class="row"><h2>${icon('wallet')}${caption}</h2>${checking?'':`<span class="chip ${r.status}">${state}</span>`}</div>
+    <div class="big${shown==null?' waiting':''}">${headline}</div>
     <p class="explain">${esc(r.note)}</p></div>
-    ${paymentInfo}</section>`
+    ${checking?`<a class="awaiting trial-link" href="#trial">${icon('calendar')}Set trial dates ${icon('arrow')}</a>`:paymentInfo}</section>`
 }
 function reportHistory(r){
   if(!r.snapshots.length)return `<div class="history panel nohistory">${icon('history')}Report history<span>No reports yet</span></div>`;
@@ -186,7 +188,7 @@ function emptyPeriod(data){
     source:data.offline?'Reporting inactive':'No API report yet',status:data.offline?'inactive':'pending',
     note:'Earnings are confirmed after the monthly statement is reviewed.',confirmed:null,paid:null,remaining:null};
 }
-function renderPeriod(r,rows,config,demo,showCampaignId){
+function renderPeriod(r,rows,config,demo,showCampaignId,management){
   const m=r.snapshots.at(-1)??{};
   const ago=Date.parse(r.to)-1;
   const dates=r.key.endsWith('-overview')?date(r.to,{day:'numeric',month:'short',year:'numeric'}):
@@ -197,11 +199,13 @@ function renderPeriod(r,rows,config,demo,showCampaignId){
   const periods=rows.length===1?`<div class="period-label">${icon('calendar')}${esc(label(r))}</div>`:
     rows.length>4?`<details class="months" id="nav-${esc(r.key)}"><summary>${icon('calendar')}${esc(label(r))}${icon('arrow')}</summary><nav aria-label="All periods">${tabs.reverse().join('')}</nav></details>`:`<nav class="tabs" aria-label="Report period">${tabs.join('')}</nav>`;
   const badge=demo?'<span>Sample campaign</span>':showCampaignId?'<span>Campaign '+esc(config.id)+'</span>':'';
+  const heading=management?`<div class="period-tools">${periods}<div class="stamp">${icon('clock')}${dates}${endTime} UTC <i>·</i> ${esc(labelSource)}</div></div>`:
+    `<div class="heading"><div><div class="identity"><h1>${esc(config.name)}</h1>${badge}</div>
+      <div class="stamp">${icon('clock')}${dates}${endTime} UTC <i>·</i> ${esc(labelSource)}</div></div>${periods}</div>`;
   return `<article class="period" id="p-${esc(r.key)}">
-    <div class="heading"><div><div class="identity"><h1>${esc(config.name)}</h1>${badge}</div>
-      <div class="stamp">${icon('clock')}${dates}${endTime} UTC <i>·</i> ${esc(labelSource)}</div></div>${periods}</div>
+    ${heading}
     ${r.stale?'<div class="alert">This is a partial report. Newer figures are unavailable.</div>':''}
-    <div class="hero">${moneyTable(r)}
+    <div class="hero">${moneyTable(r,management)}
     <section class="panel trend">
       <div class="row"><h2>${icon('trend')}Net gaming revenue</h2><span class="unit">${r.snapshots.length&&r.confirmed==null?'Provisional · ':''}USD</span></div>
       <dl class="products">
@@ -223,15 +227,18 @@ function renderPeriod(r,rows,config,demo,showCampaignId){
     <footer><span>${demo?'Illustrative figures only. ':''}A dash means the figure is unavailable. Zero is a reported value.</span><span>All times in UTC</span></footer>
   </article>`
 }
-function render(data,{snapshot=false,showCampaignId=false}={}){
-  const {config,demo,refreshFailed}=data;
+function renderPeriods(data,{showCampaignId=false,management=false}={}){
   const rows=data.awaiting||!data.rows.length?[emptyPeriod(data),...data.rows]:data.rows;
+  return [...rows].reverse().map(r=>renderPeriod(r,rows,data.config,data.demo,showCampaignId&&!management,management)).join('');
+}
+function render(data,{snapshot=false,showCampaignId=false}={}){
+  const {demo,refreshFailed}=data;
   return `<header><div class="wrap bar"><div class="logo">${brand}</div>
     <div class="descriptor">${snapshot?'Campaign snapshot':TITLE}</div>
     <div class="access">${demo?'<span class="sample">Demo data</span>':''}<span class="lock">${icon('lock')}View only</span></div>
   </div></header>
   <main class="wrap">${refreshFailed?'<div class="alert">A report update failed. Check the dates on the saved figures.</div>':''}
-    ${[...rows].reverse().map(r=>renderPeriod(r,rows,config,demo,showCampaignId&&!snapshot)).join('')}
+    ${renderPeriods(data,{showCampaignId:showCampaignId&&!snapshot})}
   </main>`
 }
 function prelaunch(now,campaign){
@@ -250,4 +257,4 @@ function standalone(data){
   L.check(data.demo&&data.rows.every(r=>r.snapshots.every(s=>s.source==='Sample data')),'Only sample data can be packaged as a preview.');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>SoccerMatchToday · Thor’s Hall · Sample report</title><style>${css}</style></head><body>${render(data)}</body></html>\n`
 }
-module.exports={publicData,render,standalone,esc,brand,prelaunch,snapshotPage};
+module.exports={publicData,render,standalone,esc,brand,prelaunch,snapshotPage,renderPeriods,icon,cash};

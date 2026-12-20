@@ -6,7 +6,10 @@ const {ORIGIN,TITLE,PATH,LEGACY_PATHS,ADMIN,binding}=require('./config.cjs');
 const L=require('./ledger.cjs');
 const {render,esc,brand,prelaunch,snapshotPage}=require('./report.cjs');
 const css=require('./style.cjs');
-const styleHash=createHash('sha256').update(css).digest('base64');
+const {renderOwner}=require('./owner.cjs');
+const ownerCss=css+require('./owner-style.cjs');
+const hash=sheet=>createHash('sha256').update(sheet).digest('base64');
+const styleHash=hash(css);
 const baseHeaders={
   'Cache-Control':'private, no-store, max-age=0','CDN-Cache-Control':'no-store',
   'Netlify-CDN-Cache-Control':'no-store','Vary':'Cookie',
@@ -22,9 +25,12 @@ function back(cookie,path=PATH){
   if(cookie)headers['Set-Cookie']=cookie;
   return new Response(null,{status:303,headers});
 }
-function page(body,status=200){
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${TITLE} · Thor’s Hall</title><style>${css}</style></head><body>${body}</body></html>`,
-    {status,headers:{...baseHeaders,'Content-Type':'text/html; charset=utf-8'}});
+const ownerHeaders={...baseHeaders,
+  'Content-Security-Policy':baseHeaders['Content-Security-Policy'].replace(styleHash,hash(ownerCss))
+};
+function page(body,status=200,admin=false){
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${admin?'T7 · SoccerMatchToday admin':TITLE} · Thor’s Hall</title><style>${admin?ownerCss:css}</style></head><body>${body}</body></html>`,
+    {status,headers:{...(admin?ownerHeaders:baseHeaders),'Content-Type':'text/html; charset=utf-8'}});
 }
 const hidden=(key,value)=>`<input type="hidden" name="${esc(key)}" value="${esc(value)}">`;
 const form=action=>`<form method="post" action="${['login','logout'].includes(action)?PATH:ADMIN}">${hidden('action',action)}`;
@@ -36,34 +42,6 @@ function login(failed=false){
     <input type="password" id="key" name="password" autocomplete="current-password" required>
     <button class="primary">Sign in</button></form>
     <small>Read-only dashboard · Four-hour viewer sessions</small></main>`,failed?401:200);
-}
-function exportButton(){
-  return `${form('snapshot')}<button>Download partner snapshot</button></form>`;
-}
-function accounts(db,now){
-  const {rows}=L.view(db,true);
-  const items=rows.map(r=>{
-    const last=r.history.at(-1);
-    const closed=now>=Date.parse(r.monthEnd)&&last.to===r.end&&db.attempts[r.month]?.ok;
-    const shared=hidden('revision',db.revision)+hidden('key',r.key);
-    const inputs=label=>`<label>${label} (USD)<input name="amount" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" required></label>
-      <label>Unique reference<input name="ref" minlength="2" maxlength="64" required autocomplete="off"></label>`;
-    const warning=last.metrics.depositors===null?'<p><b>Depositing players unavailable.</b> Confirm this field with the campaign report before sharing.</p>':'';
-    return `<section><h2>${esc(r.key)} · ${r.share}% partner share</h2><p>${esc(r.from.slice(0,10))} until ${esc(r.end.slice(0,10))} (exclusive) · Last checked ${esc(r.checked)}</p>
-      ${warning}
-      ${r.confirmed?`<p>Statement ${esc(r.confirmed.ref)} · USD ${esc(r.confirmed.amount)} allocated · USD ${esc(r.confirmed.partner)} to partner · USD ${esc(r.remaining)} outstanding</p>`:''}
-      ${r.payments.map(p=>`<p>Recorded payment · ${esc(p.ref)} · USD ${esc(p.amount)}</p>`).join('')}
-      ${closed?`${form('settle')}${shared}${r.confirmed?hidden('replaces',r.confirmed.ref):''}${inputs('Final affiliate commission for this period')}
-        <label class="check"><input type="checkbox" name="verified" value="yes" required>I checked this allocation against the final statement.</label>
-        <button>${r.confirmed?'Correct statement':'Confirm statement'}</button></form>`:'<p>Confirmation requires a successful complete report and a closed UTC billing month.</p>'}
-      ${closed&&r.confirmed&&L.cents(r.remaining)>0n?`${form('pay')}${shared}${inputs('Amount already sent')}
-        <label class="check"><input type="checkbox" name="verified" value="yes" required>I verified the completed transfer.</label>
-        <button>Record payment</button></form>`:''}
-      </section>`;
-  });
-  return `<details class="panel admin"><summary>Monthly statements &amp; payments</summary>
-    <p>Use the final affiliate commission allocated to each period. Split months need separate allocations. Recording a payment never sends funds.</p>
-    ${items.join('')||'<p>No trial reports yet.</p>'}</details>`;
 }
 async function parse(request){
   if(!/^application\/x-www-form-urlencoded(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')||'')||
@@ -145,45 +123,13 @@ function change(row,f,env,now,password){
   cfg.version++;
   return cfg;
 }
-function panel(cfg,view,db,now){
-  const today=L.iso(now).slice(0,10), locked=cfg.start&&cfg.start<=today;
-  const version=hidden('version',cfg.version);
-  const latest=view.rows[0], last=latest?.snapshots.at(-1);
-  const field=k=>!last?'Unchecked':last[k]==null?'Unavailable':'Returned';
-  const failed=Object.entries(db?.attempts||{}).filter(([m,a])=>!a.ok&&(cfg.start||m===today.slice(0,7))).map(([m])=>esc(m));
-  const unavailable=!db?'<p class="alert">Reporting token unavailable. Check the server configuration.</p>':
-    failed.length?`<p class="alert">Could not verify a complete report for ${failed.join(', ')}. Refresh the month or check the campaign in Rainbet.</p>`:'';
-  const label=cfg.start?locked?'Trial started':'Trial scheduled':'Pre-launch';
-  return `<nav class="owner-nav"><a href="/admin">← Back to admin</a><a href="${PATH}">Partner view</a><a href="/.netlify/functions/stats-session?logout=1">Sign out</a></nav>
-    <section class="panel admin overview"><h2>${TITLE} · SoccerMatchToday</h2>
-    <p>${label}${cfg.start?' · '+esc(cfg.start)+' UTC':''} · Viewer access ${cfg.digest?'enabled':'off'}</p>
-    ${unavailable}
-    <div class="field-check"><span>Casino NGR <b>${field('ngr')}</b></span><span>Sportsbook NGR <b>${field('sbNgr')}</b></span><span>Depositing players <b>${!latest?'Unchecked':latest.depositors==null?'Unavailable':'Returned'}</b></span></div>
-    <p>${last?'Latest saved API report through '+esc(latest.to.slice(0,16).replace('T',' '))+' UTC. A returned field can be zero.':'No verified API totals yet.'}
-      ${!cfg.start?'This month’s check is excluded from settlement.':'Trial and renewal reports refresh automatically.'}</p>
-    <div class="actions">${db?form('sync')+`<label>Report month (UTC)<input type="month" name="month" max="${today.slice(0,7)}" value="${today.slice(0,7)}" ${!cfg.start?'readonly':''} required></label><button class="primary">Refresh month</button></form>`:''}
-    ${last?exportButton():''}</div></section>
-    <details class="panel admin"><summary>Partner access · ${cfg.digest?'Active':'Off'}</summary>
-    <p>Check the campaign totals before sharing <a href="${PATH}">${ORIGIN+PATH}</a>. A viewer can read this campaign only. New passwords end existing viewer sessions.</p>
-    <div class="actions">${form('issue')}${version}<button>${cfg.digest?'Rotate viewer password':'Create viewer password'}</button></form>
-    ${cfg.digest?form('revoke')+version+'<button>Revoke viewer access</button></form>':''}</div></details>
-    <details class="panel admin"><summary>Trial dates &amp; renewal</summary>
-      <p>The first 30 days use 100% of this campaign’s confirmed affiliate commission. A renewal uses 50%. The start date locks at midnight UTC when the trial begins. Leave it blank to stay in pre-launch.</p>
-      ${form('settings')}${version}
-      <label>Trial start (UTC)<input name="start" type="date" min="${locked?esc(cfg.start):today}" value="${esc(cfg.start)}" ${locked?'readonly':''}></label>
-      <label class="check"><input type="checkbox" name="renew" value="yes" ${cfg.renew?'checked':''}>Continue after 30 days at 50%</label>
-      <button>Save settings</button></form>
-      <p>Dates control reporting only. SoccerMatchToday manages placement and geographic restrictions on its site.</p>
-    </details>
-    ${cfg.start&&db?accounts(db,now):''}`;
-}
 function notice(text,status=409){
   return page(`<main class="login panel"><div class="logo">${brand}</div><p role="alert">${esc(text)}</p><a class="back" href="${ADMIN}">Return to campaign</a></main>`,status);
 }
 function issued(password){
   return page(`<main class="login panel"><div class="logo">${brand}</div><h1>Viewer password</h1>
     <p>Copy this password now. It’s shown once. Share it privately with SoccerMatchToday.</p>
-    <code id="viewer-password">${esc(password)}</code><a class="back" href="${ADMIN}">Back to campaign</a></main>`);
+    <code id="viewer-password">${esc(password)}</code><a class="back" href="${ADMIN}#access">Back to campaign</a></main>`);
 }
 async function handle(request,options){
   const {production,env:source,connect,clock=Date.now,transport}=options;
@@ -228,7 +174,7 @@ async function handle(request,options){
       const password=f.action==='issue'?randomBytes(24).toString('base64url'):null;
       try{await store.update(key,row=>change(row,f,env,now,password))}
       catch{return notice('Changes were not confirmed. Reload the campaign and check the dates and access settings.')}
-      return password?issued(password):back(null,ADMIN);
+      return password?issued(password):back(null,ADMIN+(f.action==='settings'?'#trial':'#access'));
     }
     const e=reportEnv(env,cfg);
     const app=e.RAINBET_STATISTIC_TOKEN?createEngine({env:e,store,clock,transport}):null;
@@ -238,7 +184,7 @@ async function handle(request,options){
         if(f.action==='sync')await app.sync(f.month);
         else if(['settle','pay'].includes(f.action))await app.account(f.action,{...f,verified:f.verified==='yes'});
         else return stop(400);
-        return back(null,ADMIN);
+        return back(null,ADMIN+(f.action==='sync'?'':'#statements'));
       }catch{return notice(f.action==='sync'?'Could not update this period. Check the selected month and campaign dates. Saved figures are retained.':
         'Check the saved statement, amount and unique reference before retrying. The page may have changed.')}
     }
@@ -256,14 +202,10 @@ async function handle(request,options){
       return new Response(snapshotPage(view,campaign),{headers:{...baseHeaders,'Content-Type':'text/html; charset=utf-8',
         'Content-Disposition':`attachment; filename="SoccerMatchToday-${L.iso(now).slice(0,10)}.html"`}});
     }
-    let body=render(view,{showCampaignId:!admin});
-    if(admin)body=body.replace('View only</span>','Owner</span>').replace(TITLE+'</div>','Campaign admin</div>')
-      .replace('<main class="wrap">','<main class="wrap">'+panel(cfg,view,db,now));
-    else{
-      const control=owner?`<a href="${ADMIN}">Admin</a> · <a href="/.netlify/functions/stats-session?logout=1">Sign out</a>`:form('logout')+'<button>Sign out</button></form>';
-      body=body.replace('View only</span>',`View only</span><div class="exit">${control}</div>`);
-    }
-    return page(body);
+    if(admin)return page(renderOwner({cfg,view,db,now,form,hidden}),200,true);
+    const body=render(view,{showCampaignId:true});
+    const control=owner?`<a href="${ADMIN}">Admin</a> · <a href="/.netlify/functions/stats-session?logout=1">Sign out</a>`:form('logout')+'<button>Sign out</button></form>';
+    return page(body.replace('View only</span>',`View only</span><div class="exit">${control}</div>`));
   }catch{return stop(503)}
 }
 async function refresh({production,env,connect,clock=Date.now,transport}){

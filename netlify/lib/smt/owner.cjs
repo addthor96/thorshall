@@ -1,0 +1,135 @@
+'use strict';
+// Rendered only after site.handle has verified the admin session.
+const {ORIGIN,PATH}=require('./config.cjs');
+const {renderPeriods,brand,icon,esc,cash}=require('./report.cjs');
+const L=require('./ledger.cjs');
+const day=86400000;
+const date=v=>new Date(v).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const time=v=>date(v)+' · '+L.iso(v).slice(11,16)+' UTC';
+const mark=path=>`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+const glyph={
+  back:mark('M20 12H4m7-7-7 7 7 7'),
+  exit:mark('M10 4H4v16h6 M9 12h12m-5-5 5 5-5 5'),
+  external:mark('M14 4h6v6m0-6L10 14M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4'),
+  refresh:mark('M20 10a8.2 8.2 0 0 0-14-4L3 9m0-5v5h5M4 14a8.2 8.2 0 0 0 14 4l3-3m0 5v-5h-5'),
+  overview:mark('M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'),
+  statement:mark('M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h6'),
+  pulse:mark('M2 12h5l3-8 4 16 3-8h5')
+};
+const tag=(text,good=false)=>`<span class="state${good?' good':''}">${esc(text)}</span>`;
+const line=(title,content)=>`<div><dt>${title}</dt><dd>${content}</dd></div>`;
+const card=(heading,content)=>`<section class="panel editor"><h2>${heading}</h2>${content}</section>`;
+
+function accessPanel({cfg,version,form}){
+  const active=Boolean(cfg.digest);
+  const issue=`${form('issue')}${version}<button class="primary">${active?'Rotate viewer password':'Create viewer password'}</button></form>`;
+  const revoke=`${form('revoke')}${version}<button class="danger">Revoke viewer access</button></form>`;
+  return card(`${icon('lock')}Partner access ${tag(active?'Active':'Off',active)}`,`
+    <p>The viewer password gives SoccerMatchToday read-only access to this campaign.</p>
+    <div class="address"><span>Partner dashboard</span><a href="${PATH}">${ORIGIN+PATH} ${glyph.external}</a></div>
+    ${active?`<details class="manage"><summary>Manage password ${icon('arrow')}</summary>
+      <p>Both actions sign out all viewers. Rotating the password replaces it immediately.</p>
+      <div class="tools">${issue}${revoke}</div></details>`:issue}`)
+  +card('Sharing the dashboard',`<ol><li>Review the figures in <a href="${PATH}">Partner view</a>.</li>
+    <li>Save the viewer password when you create it. It appears only once.</li>
+    <li>Share the link and viewer password privately. Sessions last four hours.</li></ol>`);
+}
+
+function trialPanel({cfg,version,form,today,start,locked}){
+  const end=start+30*day;
+  return card(`${icon('calendar')}Trial dates &amp; renewal`,`
+    <p>${locked?'The start date is locked because the trial has begun.':'The start date locks at midnight UTC on the first day. Leave it blank to stay in pre-launch.'}</p>
+    ${form('settings')}${version}
+      <label>Trial start (UTC)<input name="start" type="date" min="${locked?esc(cfg.start):today}" value="${esc(cfg.start)}" ${locked?'readonly':''}></label>
+      <label class="tick"><input type="checkbox" name="renew" value="yes" ${cfg.renew?'checked':''}>Continue after 30 days at 50%</label>
+      <button class="primary">Save settings</button></form>`)
+  +card('Partner share',`<p>Shares apply to confirmed affiliate commission.</p>
+    <dl class="facts">${line('First 30 days','100%')}${line('Last trial day',cfg.start?date(end-day):'Unscheduled')}
+    ${line('Renewal',cfg.renew?'50% from '+date(end):'Off')}</dl>
+    <p>These dates control reporting. SoccerMatchToday manages ad placement and geographic restrictions.</p>`);
+}
+
+function dataPanel({db,form,view,canSync,minMonth,maxMonth}){
+  const row=view.rows[0],last=row?.snapshots.at(-1);
+  const state=value=>!last?'Unchecked':value==null?tag('Missing'):tag('Available',true);
+  return card(`${glyph.pulse}Latest API report`,`
+    <p>${last?'Figures through '+time(row.to)+'. Zero counts as a reported value.':'No verified report available yet.'}</p>
+    <dl class="facts">${line('Casino NGR',state(last?.ngr))}${line('Sportsbook NGR',state(last?.sbNgr))}
+    ${line('Depositing players',state(row?.depositors))}</dl>`)
+  +card(`${glyph.refresh}Refresh a month`,!db?'<p>The reporting token is unavailable. Check the server configuration.</p>':
+    !canSync?'<p>Reports will be available once the trial starts.</p>':`
+    <p>${db.config.checking?'Only the current month is available before launch. These figures are excluded from settlement.':'Reports refresh automatically. Select a month to check it again.'}</p>
+    ${form('sync')}<label>Report month (UTC)<input type="month" name="month" min="${minMonth}" max="${maxMonth}" value="${maxMonth}" ${minMonth===maxMonth?'readonly':''} required></label>
+    <button class="primary">Refresh month</button></form>`);
+}
+
+function statementPanel({cfg,db,now,form,hidden}){
+  if(!cfg.start||!db)return card(`${glyph.statement}Monthly statements &amp; payments`,
+    !cfg.start?'<p>Statements appear here once the trial starts. Pre-launch figures are excluded.</p><a class="action" href="#trial">Set trial dates</a>':
+    '<p>Reporting is unavailable. Check the connection before confirming a statement.</p>');
+  const {rows}=L.view(db,true);
+  const items=rows.map(r=>{
+    const last=r.history.at(-1);
+    const closed=now>=Date.parse(r.monthEnd)&&last.to===r.end&&db.attempts[r.month]?.ok;
+    const shared=hidden('revision',db.revision)+hidden('key',r.key);
+    const balance=r.confirmed?L.cents(r.remaining):null;
+    const label=r.confirmed?(balance<0n?'Review balance':balance===0n?'Settled':'Payment due'):closed?'Ready to confirm':now<Date.parse(r.monthEnd)?'Month open':'Refresh needed';
+    const inputs=title=>`<div class="input-pair"><label>${title} (USD)<input name="amount" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" required></label>
+      <label>Unique reference<input name="ref" minlength="2" maxlength="64" required autocomplete="off"></label></div>`;
+    const settle=`${form('settle')}${shared}${r.confirmed?hidden('replaces',r.confirmed.ref):''}${inputs('Final affiliate commission')}
+      <label class="tick"><input type="checkbox" name="verified" value="yes" required>I checked this allocation against the final statement.</label>
+      <button>${r.confirmed?'Correct statement':'Confirm statement'}</button></form>`;
+    const pay=`${form('pay')}${shared}${inputs('Amount already sent')}
+      <label class="tick"><input type="checkbox" name="verified" value="yes" required>I verified the completed transfer.</label>
+      <button class="primary">Record payment</button></form>`;
+    return `<details class="bill" data-period="${esc(r.key)}"><summary><span>${date(r.from)} – ${date(Date.parse(r.end)-1)}<small>${r.share===100?'Trial':'Renewal'} · ${r.share}% partner share</small></span>
+        ${tag(label,balance===0n||label==='Ready to confirm')}${icon('arrow')}</summary>
+      <div class="bill-body"><p>Last checked ${time(r.checked)}</p>
+      ${last.metrics.depositors===null?'<p>Confirm the missing depositing player count before sharing.</p>':''}
+      ${r.confirmed?`<dl class="facts">${line('Statement',esc(r.confirmed.ref))}${line('Commission',cash(r.confirmed.amount))}
+        ${line('Partner share',cash(r.confirmed.partner))}${line('Balance',cash(r.remaining))}</dl>`:''}
+      ${r.payments.map(p=>`<p>Recorded payment · ${esc(p.ref)} · ${cash(p.amount)}</p>`).join('')}
+      ${!closed?(now<Date.parse(r.monthEnd)?`<p>Confirm after the billing month closes on ${date(r.monthEnd)} UTC and the full report is available.</p>`:
+        '<p><a href="#checks">Refresh this month</a> to get a complete report before confirming.</p>'):
+        !r.confirmed?settle:`${balance>0n?pay:''}<details class="manage"><summary>Correct this statement ${icon('arrow')}</summary>${settle}</details>`}
+      </div></details>`;
+  });
+  return card(`${glyph.statement}Monthly statements &amp; payments`,`
+    <p>Allocate the confirmed commission separately for each period. Recording a payment here never transfers funds.</p>
+    ${items.join('')||'<p>No trial reports yet.</p>'}`);
+}
+
+function renderOwner({cfg,view,db,now,form,hidden}){
+  const today=L.iso(now).slice(0,10),start=Date.parse(cfg.start);
+  const locked=Boolean(cfg.start&&cfg.start<=today);
+  const ended=locked&&now>=start+30*day;
+  const status=!cfg.start?'Pre-launch':!locked?'Scheduled':!ended?'Trial active':cfg.renew?'Renewed':'Trial ended';
+  const minMonth=cfg.start?cfg.start.slice(0,7):today.slice(0,7);
+  const maxMonth=ended&&!cfg.renew?L.iso(start+30*day-1).slice(0,7):today.slice(0,7);
+  const canSync=db&&L.plan(db.config,maxMonth).some(p=>Date.parse(p.from)<now);
+  const failed=Object.entries(db?.attempts||{}).filter(([m,a])=>!a.ok&&(cfg.start||m===maxMonth)).map(([m])=>esc(m));
+  const alert=!db?'Reporting token unavailable. Check the server configuration.':
+    failed.length?'Could not refresh '+failed.join(', ')+'. The last saved figures are shown when available.':'';
+  const ctx={cfg,view,db,now,form,hidden,today,start,locked,canSync,minMonth,maxMonth,version:hidden('version',cfg.version)};
+  const links=[['overview',glyph.overview,'Overview'],['access',icon('lock'),'Partner access','Access'],['trial',icon('calendar'),'Trial &amp; renewal','Trial'],
+    ['statements',glyph.statement,'Statements'],['checks',glyph.pulse,'Data checks','Checks']];
+  const content=(key,html)=>`<section class="pane" id="${key}" tabindex="-1" aria-labelledby="jump-${key}">${html}</section>`;
+  return `<header><div class="wrap bar"><div class="logo">${brand}</div><span class="descriptor">T7 · Campaign admin</span>
+    <nav class="access" aria-label="Admin navigation"><a href="/admin">${glyph.back}Admin</a>
+      <a href="/.netlify/functions/stats-session?logout=1">${glyph.exit}Sign out</a></nav></div></header>
+    <main class="wrap workspace">
+      <div class="campaign"><div class="name"><h1>${esc(view.config.name)}</h1>${tag(status,locked&&(!ended||cfg.renew))}</div>
+        <div class="tools"><a class="action" href="${PATH}">${glyph.external}Partner view</a>
+        ${view.rows.length?form('snapshot')+`<button title="Download partner snapshot" aria-label="Download partner snapshot">${icon('ftd')}Export</button></form>`:''}
+        ${canSync?form('sync')+hidden('month',maxMonth)+`<button class="primary" title="Refresh ${maxMonth}">${glyph.refresh}${maxMonth===minMonth?'Refresh':'Refresh latest'}</button></form>`:''}</div>
+      </div>
+      <nav class="sections" aria-label="Campaign sections">${links.map(([id,symbol,name,short])=>`<a href="#${id}" id="jump-${id}" aria-label="${name}">${symbol}${short?`<span class="wide">${name}</span><span class="small">${short}</span>`:name}</a>`).join('')}</nav>
+      ${alert?`<div class="alert" role="alert">${alert} <a href="#checks">Data checks</a></div>`:''}
+      ${content('overview',renderPeriods(view,{management:true}))}
+      ${content('access',accessPanel(ctx))}
+      ${content('trial',trialPanel(ctx))}
+      ${content('statements',statementPanel(ctx))}
+      ${content('checks',dataPanel(ctx))}
+    </main>`;
+}
+module.exports={renderOwner};

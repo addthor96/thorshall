@@ -227,8 +227,8 @@ test('Prelaunch, trial, renewal and statement have distinct scopes without redir
   now=Date.parse('2027-01-25T22:00:00Z');
   await site.refresh(options);
   const split=await read();
-  a.match(split,/2027-01-renewal · 50%/);
-  a.match(split,/2027-01-trial · 100%/);
+  a.match(split,/data-period="2027-01-renewal"><summary>.*<small>Renewal · 50% partner share/);
+  a.match(split,/data-period="2027-01-trial"><summary>.*<small>Trial · 100% partner share/);
   const revision=Number(split.match(/name="revision" value="(\d+)"/)[1]);
   a.equal((await save({...settlement,revision})).status,303);
   a.equal((await save({...settlement,action:'pay',ref:'pay-123',revision:revision+1})).status,303);
@@ -305,4 +305,34 @@ test('T7 accepts the existing owner password before viewer setup and after revoc
   const expired=result.multiValueHeaders['Set-Cookie'];
   a.deepEqual(expired.map(s=>s.split('=')[0]).sort(),[auth.COOKIE_NAME,auth.SMT_COOKIE,auth.GSC_COOKIE].sort());
   for(const value of expired)a.match(value,/Max-Age=0/);
+});
+
+test('T7 management has one campaign title, a matching style policy and private sections',async t=>{
+  const f=fixture(t),response=await f.hit(admin,f.owner),html=await response.text();
+  a.equal(response.status,200);a.equal((html.match(/<h1>/g)||[]).length,1);
+  a.match(html,/<h1>SoccerMatchToday<\/h1>/);
+  for(const id of ['overview','access','trial','statements','checks']){
+    a.ok(html.includes('href="#'+id+'"'));
+    a.ok(html.includes('class="pane" id="'+id+'"'));
+  }
+  const css=html.match(/<style>([\s\S]+?)<\/style>/)[1];
+  const digest=require('node:crypto').createHash('sha256').update(css).digest('base64');
+  a.ok(response.headers.get('content-security-policy').includes("style-src 'sha256-"+digest+"'"));
+  a.match(html,/Trial not started/);a.match(html,/Set trial dates/);
+  a.match(html,/aria-label="Download partner snapshot"/);
+  a.doesNotMatch(html,/<script|value="pay"|value="settle"/);
+  for(const page of [await f.hit(dashboard,f.owner),await f.hit(dashboard),await f.hit(admin,f.owner,{action:'snapshot'})]){
+    a.equal(page.status,200);
+    a.doesNotMatch(await page.text(),/class="workspace|class="pane"|id="jump-|Set trial dates|\.workspace:has|value="sync"/);
+  }
+});
+
+test('T7 admin sign-in identifies the destination to the owner',async t=>{
+  fixture(t);
+  const result=await require('../functions/stats-session').handler({
+    headers:{},httpMethod:'GET',queryStringParameters:{return:admin}
+  });
+  a.equal(result.statusCode,200);a.match(result.body,/SoccerMatchToday dashboard/);
+  a.match(result.body,/Open dashboard/);a.match(result.body,/name="return" value="\/admin\/7smt"/);
+  surface(result.body);clean(result.body);
 });
