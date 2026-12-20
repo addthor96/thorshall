@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path');
 const auth=require('../lib/stats-auth.js');
 const site=require('../lib/smt/site.cjs');
 const {memoryStore}=require('../lib/smt/storage.cjs');
-const base='https://thorshall.gg', admin='/admin/7smt', dashboard='/7smt-dashboard';
+const base='https://thorshall.gg', admin='/admin/7smt', dashboard='/T7-dashboard';
 const ms=Date.parse('2026-12-20T10:15:00.000Z');
 const secrets={STATS_SESSION_SECRET:'unit-test-smt-sessions-only-never-production',
   STATS_ADMIN_PASSWORD:'unit-test-owner-private',RAINBET_STATISTIC_TOKEN:'unit-test-smt-api-only'};
@@ -46,7 +46,7 @@ function fixture(t){
     }),{production,clock:()=>ms,env:process.env,transport,connect:()=>store});
     for(const key of ['location','content-disposition'])surface(response.headers.get(key)||'');
     const html=await response.clone().text();
-    const partnerView=new URL(base+path).pathname===dashboard&&!fields&&response.status===200&&
+    const partnerView=new URL(base+path).pathname.toLowerCase()===dashboard.toLowerCase()&&!fields&&response.status===200&&
       cookie!==''&&!/name="password"/.test(html);
     surface(html,partnerView);
     return response;
@@ -68,6 +68,22 @@ async function passwordFor(f){
   return password;
 }
 
+test('T7-dashboard uses the canonical title and admin link, accepts lowercase and redirects old links',async t=>{
+  const f=fixture(t);
+  for(const path of [dashboard,'/t7-dashboard']){
+    const r=await f.hit(path);a.equal(r.status,200);
+    const html=await r.text();
+    a.match(html,/<title>[^<]*T7-dashboard[^<]*<\/title>/);
+    a.match(html,/name="password"/);
+  }
+  const old=await f.hit('/7smt-dashboard');
+  a.equal(old.status,303);a.equal(old.headers.get('location'),dashboard);
+  a.equal(f.calls.length,0);
+  const management=await f.hit(admin,f.owner);a.equal(management.status,200);
+  const html=await management.text();
+  a.match(html,/href="(?:https:\/\/thorshall\.gg)?\/T7-dashboard"/);
+  a.doesNotMatch(html,/\/7smt-dashboard|\/t7-dashboard/);
+});
 test('7smt requires production and a scoped login before any report request',async t=>{
   const f=fixture(t);
   for(const path of [admin,dashboard])a.ok((await f.hit(path,f.owner,undefined,base,false)).status>=400);
@@ -152,6 +168,7 @@ test('one-time 7smt credentials grant only the partner view and revocation rejec
   const page=await f.hit(dashboard,cookie);
   a.equal(page.status,200);a.match(page.headers.get('cache-control'),/no-store/);
   const body=await page.text();clean(body,password,cookie,f.owner);
+  a.match(body,/<title>[^<]*T7-dashboard[^<]*<\/title>/);
   surface(body,true);a.match(body,/Tracked visits/);
   a.match(body,/View only/);a.match(body,/\$2,528\.15/);a.match(body,/-\$12\.50/);
   a.match(body,/Sportsbook NGR<\/dt>\s*<dd[^>]*>\$0\.00/);

@@ -2,7 +2,7 @@
 const {createHash,createHmac,randomBytes}=require('node:crypto');
 const {createEngine}=require('./engine.cjs');
 const auth=require('../stats-auth.js');
-const {ORIGIN,PATH,ADMIN,binding}=require('./config.cjs');
+const {ORIGIN,TITLE,PATH,LEGACY_PATH,ADMIN,binding}=require('./config.cjs');
 const L=require('./ledger.cjs');
 const {render,esc,brand,prelaunch,snapshotPage}=require('./report.cjs');
 const css=require('./style.cjs');
@@ -23,14 +23,14 @@ function back(cookie,path=PATH){
   return new Response(null,{status:303,headers});
 }
 function page(body,status=200){
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>SoccerMatchToday · Thor’s Hall</title><style>${css}</style></head><body>${body}</body></html>`,
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${TITLE} · Thor’s Hall</title><style>${css}</style></head><body>${body}</body></html>`,
     {status,headers:{...baseHeaders,'Content-Type':'text/html; charset=utf-8'}});
 }
 const hidden=(key,value)=>`<input type="hidden" name="${esc(key)}" value="${esc(value)}">`;
 const form=action=>`<form method="post" action="${['login','logout'].includes(action)?PATH:ADMIN}">${hidden('action',action)}`;
 function login(failed=false){
   return page(`<main class="login panel"><div class="logo">${brand}</div>
-    <h1>SoccerMatchToday</h1><p>Sign in to view your campaign report.</p>
+    <h1>${TITLE}</h1><p>Sign in to view the SoccerMatchToday campaign report.</p>
     ${failed?'<p role="alert" class="alert">Unable to sign in. Check your access details.</p>':''}
     ${form('login')}<label for="key">Dashboard password</label>
     <input type="password" id="key" name="password" autocomplete="current-password" required>
@@ -155,7 +155,7 @@ function panel(cfg,view,db,now){
     failed.length?`<p class="alert">Could not verify a complete report for ${failed.join(', ')}. Refresh the month or check the campaign in Rainbet.</p>`:'';
   const label=cfg.start?locked?'Trial started':'Trial scheduled':'Pre-launch';
   return `<nav class="owner-nav"><a href="/admin">← Back to admin</a><a href="${PATH}">Partner view</a><a href="/.netlify/functions/stats-session?logout=1">Sign out</a></nav>
-    <section class="panel admin overview"><h2>SoccerMatchToday · Reporting</h2>
+    <section class="panel admin overview"><h2>${TITLE} · SoccerMatchToday</h2>
     <p>${label}${cfg.start?' · '+esc(cfg.start)+' UTC':''} · Viewer access ${cfg.digest?'enabled':'off'}</p>
     ${unavailable}
     <div class="field-check"><span>Casino NGR <b>${field('ngr')}</b></span><span>Sportsbook NGR <b>${field('sbNgr')}</b></span><span>Depositing players <b>${!latest?'Unchecked':latest.depositors==null?'Unavailable':'Returned'}</b></span></div>
@@ -188,11 +188,13 @@ function issued(password){
 async function handle(request,options){
   const {production,env:source,connect,clock=Date.now,transport}=options;
   try{
-    const url=new URL(request.url),path=url.pathname.replace(/\/$/,'');
+    const url=new URL(request.url),route=url.pathname.replace(/\/$/,'');
+    const path=route===PATH.toLowerCase()||route===LEGACY_PATH?PATH:route;
     if(!production||![ADMIN,PATH].includes(path))return stop();
     const read=request.method==='GET'||request.method==='HEAD';
     if(read&&url.origin==='https://www.thorshall.gg')return back(null,ORIGIN+path);
     if(url.origin!==ORIGIN)return stop();
+    if(read&&route===LEGACY_PATH)return back(null,PATH);
     // Ignore URL parameters. A redirect to the same path can preserve the
     // original query at the edge. Only form bodies may select admin actions.
     if(url.search&&!read)return stop(400);
@@ -250,7 +252,7 @@ async function handle(request,options){
         'Content-Disposition':`attachment; filename="SoccerMatchToday-${L.iso(now).slice(0,10)}.html"`}});
     }
     let body=render(view,{showCampaignId:!admin});
-    if(admin)body=body.replace('View only</span>','Owner</span>').replace('Partner dashboard','Campaign admin')
+    if(admin)body=body.replace('View only</span>','Owner</span>').replace(TITLE+'</div>','Campaign admin</div>')
       .replace('<main class="wrap">','<main class="wrap">'+panel(cfg,view,db,now));
     else{
       const control=owner?`<a href="${ADMIN}">Admin</a>`:form('logout')+'<button>Sign out</button></form>';

@@ -1,5 +1,6 @@
 'use strict';
 const L=require('./ledger.cjs');
+const {TITLE}=require('./config.cjs');
 const css=require('./style.cjs');
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
@@ -226,7 +227,7 @@ function render(data,{snapshot=false,showCampaignId=false}={}){
   const {config,demo,refreshFailed}=data;
   const rows=data.awaiting||!data.rows.length?[emptyPeriod(data),...data.rows]:data.rows;
   return `<header><div class="wrap bar"><div class="logo">${brand}</div>
-    <div class="descriptor">${snapshot?'Campaign snapshot':'Partner dashboard'}</div>
+    <div class="descriptor">${snapshot?'Campaign snapshot':TITLE}</div>
     <div class="access">${demo?'<span class="sample">Demo data</span>':''}<span class="lock">${icon('lock')}View only</span></div>
   </div></header>
   <main class="wrap">${refreshFailed?'<div class="alert">A report update failed. Check the dates on the saved figures.</div>':''}
