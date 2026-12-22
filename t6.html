@@ -441,6 +441,14 @@
       .support-strip{padding:22px 18px;flex-direction:column;align-items:stretch;text-align:center}
       .support-btn{width:100%}
     }
+      @media (max-width:380px){
+      .nav{gap:8px}
+      .logo{font-size:clamp(14px,4.4vw,16px);gap:6px;letter-spacing:.015em}
+      .logo-mark{width:32px;height:32px}
+      .logo-mark img{width:24px;height:24px}
+      .nav-cta{white-space:nowrap;padding:12px 9px;font-size:13px}
+    }
+    @media (max-width:308px){.nav{flex-wrap:wrap;justify-content:center;padding:8px 0}}
   </style>
 </head>
 
@@ -449,7 +457,7 @@
     <div class="shell nav">
       <a class="logo" href="/">
         <span class="logo-mark" aria-hidden="true">
-          <img src="/img/hall-hammer.png" alt="" width="37" height="37">
+          <img src="/img/hall-hammer.png" srcset="/favicon-96x96.png 96w, /android-chrome-192x192.png 192w" sizes="37px" alt="" width="37" height="37">
         </span>
         THOR'S HALL
       </a>

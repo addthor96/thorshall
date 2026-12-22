@@ -1643,7 +1643,7 @@ button:focus-visible{outline:.14vw solid rgba(71,215,255,.92);outline-offset:.12
   <div class="build-info" id="buildInfo">
     Build: V18<br>
     Math: target ~96% simulated RTP<br>
-    Sound: V18 adaptive Nordic mix<br>
+    Sound effects are generated in your browser.<br>
     QA: add <code>?qa=1</code>
   </div>
 
@@ -1723,7 +1723,7 @@ button:focus-visible{outline:.14vw solid rgba(71,215,255,.92);outline-offset:.12
       <div class="start-chips">
         <span class="start-chip">1,024 ways</span>
         <span class="start-chip">10,000x max win</span>
-        <span class="start-chip">V18 adaptive audio</span>
+        <span class="start-chip">Synthesized sound effects</span>
       </div>
       <label class="age-check"><input type="checkbox" id="ageCheck"> I am 18+ and understand this demo has no cash value.</label>
       <div class="preload-bar"><div class="preload-fill" id="preloadFill"></div></div>
@@ -1812,7 +1812,9 @@ const ASSETS = {
   FS: "/img/slots/fs.png"
 };
 
-const SOUND_FILES = {
+// Optional recorded pack is absent from this deployment. Use the existing Web Audio effects.
+const SOUND_FILES = Object.freeze({});
+const OPTIONAL_V18_RECORDINGS = {
   click: "/sounds/v18/ui-click.mp3",
   toggleOn: "/sounds/v18/toggle-on.mp3",
   toggleOff: "/sounds/v18/toggle-off.mp3",
@@ -2076,7 +2078,7 @@ function preloadAssets(){
       state.assetsReady = true;
       dom.startBtn.disabled = !(state.ageAccepted || (dom.ageCheck && dom.ageCheck.checked));
       if(dom.preloadFill) dom.preloadFill.style.width = "100%";
-      if(dom.preloadText) dom.preloadText.textContent = audioLoadErrors.size ? "Ready — audio fallback armed." : "Ready — V18 adaptive audio loaded.";
+      if(dom.preloadText) dom.preloadText.textContent = !soundSources.length || audioLoadErrors.size ? "Ready — synthesized sound effects." : "Ready — audio loaded.";
     }
   }
 
@@ -2111,8 +2113,7 @@ function preloadAssets(){
       state.assetsReady = true;
       dom.startBtn.disabled = !(state.ageAccepted || (dom.ageCheck && dom.ageCheck.checked));
       if(dom.preloadFill) dom.preloadFill.style.width = "100%";
-      if(dom.preloadText) dom.preloadText.textContent = audioLoadErrors.size ? "Ready — audio fallback armed." : "Ready — V18 adaptive audio loaded.";
-      dom.startBtn.disabled = false;
+      if(dom.preloadText) dom.preloadText.textContent = !soundSources.length || audioLoadErrors.size ? "Ready — synthesized sound effects." : "Ready — audio loaded.";
     }
   }, 2200);
 }
@@ -3938,7 +3939,7 @@ dom.soundBtn.onclick = async () => {
     setMasterMute(false);
     startBackgroundMusic();
     sfx("toggleOn", {force:true});
-    setMsg("Sound on — V18 adaptive mix ready.");
+    setMsg("Sound effects on.");
   }else{
     sfx("toggleOff", {force:true});
     setTimeout(() => {
@@ -4027,7 +4028,7 @@ dom.startBtn.onclick = async () => {
   startBackgroundMusic();
   dom.startScreen.classList.add("hide");
   sfx("toggleOn", {volume:.72, force:true});
-  if(v18MigrationApplied) setMsg("V18 loaded — adaptive music and enhanced win pacing ready.");
+  if(v18MigrationApplied) setMsg("Sound effects and enhanced win pacing ready.");
 };
 
 dom.ageCheck.onchange = () => {

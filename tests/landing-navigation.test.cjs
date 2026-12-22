@@ -6,6 +6,38 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const page = code => fs.readFileSync(path.join(__dirname, '..', code + '.html'), 'utf8');
+test('compact campaign headers reserve room for the full link label on a small phone',()=>{
+  for(const name of ['t1','t2','t3','t4','t5','t6','arshan','ecessorios-business','piyush','radhika','Sharma','tilraun']){
+    const html=page(name);
+    assert.match(html,/@media \(max-width:380px\)\{\s*\.nav\{gap:8px\}/,name);
+    assert.match(html,/\.nav-cta\{white-space:nowrap/,name);
+    assert.match(html,/sizes="37px"/,name);
+  }
+});
+test('training preload uses the built-in audio and keeps the age checkbox required even on timeout',()=>{
+  const html=page('training');
+  const script=html.split('<script>')[1].split('</script>')[0];
+  new vm.Script(script);
+  const head=script.slice(script.indexOf('const ASSETS ='),script.indexOf('const SOUND_VOLUME ='));
+  const preload=script.slice(script.indexOf('function preloadAssets()'),script.indexOf('const BUILD ='));
+  assert.match(script,/if\(!buffer\) return synthFallback/);
+  for(const slow of [false,true]){
+    const dom={preloadText:{},preloadFill:{style:{}},startBtn:{disabled:true},ageCheck:{checked:false}};
+    const state={assetsReady:false,ageAccepted:false};
+    let timer;
+    const images=[];
+    vm.runInNewContext(head+preload+';preloadAssets();',{
+      dom,state,Image:class{set src(url){images.push(url);if(!slow)this.onload()}},
+      setTimeout:fn=>{timer=fn},fetch:()=>assert.fail('Unexpected request for missing recording')
+    });
+    assert.equal(images.length,11);
+    assert.equal(state.assetsReady,!slow);
+    timer();
+    assert.equal(state.assetsReady,true);
+    assert.equal(dom.startBtn.disabled,true);
+    assert.match(dom.preloadText.textContent,/synthesized sound/);
+  }
+});
 test('all partner landings retain the 18+ notice and affiliate disclosure',()=>{
   const sites=['t1','t2','t3','t4','t5','t6','arshan','ayush','ecessorios-business','piyush','radhika','Sharma','tilraun','mithra'];
   for (const name of sites) {
