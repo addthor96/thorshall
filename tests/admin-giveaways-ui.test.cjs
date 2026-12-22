@@ -2,6 +2,7 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
 const {renderAdminPage}=require("../netlify/lib/admin-page");
 const giveawaySource=fs.readFileSync(require.resolve("../assets/admin-giveaways.js"),"utf8");
+const tipsSource=fs.readFileSync(require.resolve("../assets/rainbet-tips.js"),"utf8");
 const adminSource=fs.readFileSync(require.resolve("../assets/admin.js"),"utf8");
 const clone=value=>structuredClone(value);
 const partner={code:"t1",name:"Private partner",campaignId:"130933",landingPath:"/t1",dashboardPath:"/t1-dashboard",campaignUrl:"https://playrainbet.com/testcode",passwordConfigured:true,management:{workflow:"active",notes:"Private notes",revision:0,updatedAt:null}};
@@ -38,13 +39,60 @@ async function start({giveaways=()=>ledger(),directory=()=>({ok:true,partners:[c
   const settle=async()=>{for(let i=0;i<12;i++)await new Promise(resolve=>setImmediate(resolve));};
   if(both)vm.runInNewContext(adminSource,context);
   if(delayGiveawayStartup)await settle();
+  context.crypto.subtle=require("node:crypto").webcrypto.subtle;
+  context.TextEncoder=TextEncoder;
+  vm.runInNewContext(tipsSource,context);
   vm.runInNewContext(giveawaySource,context);await settle();
   return{nodes,calls,window,events,settle,reads:()=>calls.filter(call=>call.url==="/.netlify/functions/giveaways"&&call.method==="GET"),writes:()=>calls.filter(call=>call.url==="/.netlify/functions/giveaways"&&call.method!=="GET"),setGiveaways:fn=>{giveaways=fn;},setDirectory:fn=>{directory=fn;},fire:async(id,type="click")=>{await nodes.get(id).fire(type);await settle();},record:async value=>{nodes.get("giveaway-amount").value=value;await nodes.get("giveaway-form").fire("submit");await settle();},dispatch:async(type,properties={})=>{window.dispatchEvent(new BrowserEvent(type,properties));await settle();}};
 }
 
+const pasteTips = (app, text) => app.nodes.get("giveaway-tips").fire("paste", {
+  clipboardData: {getData(type){assert.equal(type, "text/plain"); return text;}}
+});
+test("one paste updates the owner total, repeated pastes are safe and the public response only has the sum", async()=>{
+  const {createHandler} = require("../netlify/lib/giveaway-handler");
+  const {createHallTotal} = await import("../netlify/lib/hall-total.mjs");
+  const origin = "https://preview.example";
+  let snapshot = null, writes = 0;
+  const store = {
+    async getWithMetadata(){return structuredClone(snapshot);},
+    async setJSON(key,data){const etag=String(++writes);snapshot={data:structuredClone(data),etag};return {etag,modified:true};}
+  };
+  const handle=createHandler({accessFor:()=>"admin",connectStore:()=>store});
+  const app=await start({giveaways: async call=>{
+    const response=await handle({rawUrl:origin+call.url,httpMethod:call.method,headers:{origin,...call.headers},body:call.rawBody});
+    return JSON.parse(response.body);
+  }});
+  const raw=[10,16,8,15,15,54,50,50,20,50,25,50,50].map((amount,i)=>
+    ["Complete","RefForTesting"+i,"Tip Sent","MASK...","$"+amount+".00"].join("\n")).join("\n\nDec 2, 9:56 PM\n");
+  await pasteTips(app,raw);
+  assert.equal(app.nodes.get("giveaway-total").textContent,"$413.00");
+  assert.equal(app.nodes.get("giveaway-tips").value,"");
+  assert.equal(app.writes().length,1);
+  assert.doesNotMatch(app.writes()[0].rawBody,/RefForTesting|MASK|Dec 2|Tip Sent/);
+  assert.doesNotMatch(JSON.stringify(snapshot),/RefForTesting|MASK|Dec 2|Tip Sent/);
+  await pasteTips(app,raw);
+  assert.equal(app.nodes.get("giveaway-total").textContent,"$413.00");
+  assert.match(app.nodes.get("giveaway-status").textContent,/already counted/i);
+  assert.equal(writes,1);
+  const visible=await createHallTotal(()=>store)(new Request(origin+"/.netlify/functions/hall-total"),{});
+  assert.deepEqual(await visible.json(),{available:true,currency:"USD",totalMinor:41300});
+  await pasteTips(app,raw+"\nComplete\nother01\nTip Sent\nGues...\n$5.05");
+  assert.equal(app.nodes.get("giveaway-total").textContent,"$418.05");
+  assert.equal(writes,2);
+});
+test("invalid, unrelated and expired-session pastes never trigger writes",async()=>{
+  const app=await start();
+  for (const text of ["Complete\nabc123\nTip Sent\nuser...\n$bad","Complete\nabc123\nTip Received\nuser...\n$4.00","Pending\nabc123\nTip Sent\nuser...\n$4.00"]) await pasteTips(app,text);
+  assert.equal(app.writes().length,0);
+  const task=pasteTips(app,"Complete\nabc123\nTip Sent\nuser...\n$4.00");
+  await app.dispatch("pagehide");await task;
+  assert.equal(app.writes().length,0);
+  assert.equal(app.nodes.get("giveaway-tips").disabled,true);
+});
 test("unavailable or invalid initial giveaway data never becomes a zero total",async()=>{
   for(const result of [{status:503},{...ledger(),totalMinor:-1}]){
-    const app=await start({giveaways:()=>result});assert.equal(app.nodes.get("giveaway-total").textContent,"—");assert.equal(app.nodes.get("giveaway-count").textContent,"—");assert.equal(app.nodes.get("giveaway-submit").disabled,true);assert.equal(app.nodes.get("giveaway-empty").hidden,true);assert.equal(app.nodes.get("giveaway-retry").hidden,false);assert.match(app.nodes.get("giveaway-status").textContent,/unavailable/i);assert.equal(app.writes().length,0);
+    const app=await start({giveaways:()=>result});assert.equal(app.nodes.get("giveaway-total").textContent,"—");assert.equal(app.nodes.has("giveaway-count"),false);assert.equal(app.nodes.get("giveaway-tips").disabled,true);assert.equal(app.nodes.get("giveaway-submit").disabled,true);assert.equal(app.nodes.get("giveaway-empty").hidden,true);assert.equal(app.nodes.get("giveaway-retry").hidden,false);assert.match(app.nodes.get("giveaway-status").textContent,/unavailable/i);assert.equal(app.writes().length,0);
   }
 });
 

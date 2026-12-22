@@ -114,7 +114,82 @@
     if(!state)return;const h=current(),window=predictionWindows[h.id],closed=!!(window&&window.closedAt)||h.status==='opening'||h.status==='complete';
     $('predictionStatus').textContent=phaseAction?'Updating predictions…':closed?'Predictions closed':state.settings.public?'Predictions open':'Predictions unavailable while private';
     $('predictionStatus').dataset.state=closed?'closed':'open';
+    $('viewPredictions').disabled=blocked||dirty||saving||!!phaseAction||!!pendingAction;
+    if(entryDialog.open&&(entryHunt!==h.id||blocked))entryDialog.close();
   }
+  // Keep private account details out of the hunt model, saved drafts and exports.
+  const entryDialog=$('predictionDialog');
+  let entryHunt='',entryRequest=0,entryList=[],entryCurrency='';
+  function clearEntries(){
+    entryRequest++;
+    entryList=[];
+    $('entryRows').replaceChildren();
+    $('predictionTable').hidden=true;
+    $('entryCount').textContent='';
+    $('entrySearch').disabled=true;
+  }
+  function renderEntries(){
+    const query=$('entrySearch').value.trim().toLowerCase();
+    const matches=entryList.filter(entry=>[entry.username,entry.rainbetName,entry.rainbetId].some(value=>String(value||'').toLowerCase().includes(query)));
+    $('entryCount').textContent=!entryList.length?'No predictions yet.':query?matches.length+' of '+entryList.length+' predictions':entryList.length+(entryList.length===1?' prediction':' predictions');
+    const rows=matches.map(entry=>{
+      const row=document.createElement('tr');
+      for(const value of [entry.username,entry.rainbetName,entry.rainbetId,Core.money(entry.amountMinor/100,entryCurrency)]){
+        const cell=document.createElement('td');
+        cell.textContent=value||'—';
+        row.append(cell);
+      }
+      return row;
+    });
+    $('entryRows').replaceChildren(...rows);
+    $('predictionTable').hidden=!rows.length;
+  }
+  async function loadEntries(){
+    clearEntries();
+    const requestId=entryRequest,hunt=entryHunt;
+    const active=()=>entryDialog.open&&requestId===entryRequest&&hunt===current().id;
+    $('entryCount').textContent='Loading predictions…';
+    $('refreshPredictions').disabled=true;
+    try{
+      const response=await fetch('/.netlify/functions/hall-profile?hunt='+encodeURIComponent(hunt),{
+        method:'GET',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(20000),
+        headers:{'X-Thorshall-Request':'hall-profile'}
+      });
+      if(response.status===401||response.status===403){
+        if(active())$('entryCount').textContent='Sign in as admin again to view entries.';
+        return;
+      }
+      const data=await response.json();
+      if(!active())return;
+      if(!response.ok||!data.ok||!Array.isArray(data.entries)||!data.entries.every(e=>e&&Number.isSafeInteger(e.amountMinor)))throw new Error('Invalid entries');
+      entryList=data.entries;
+      entryCurrency=data.currency||current().currency;
+      $('entrySearch').disabled=!entryList.length;
+      renderEntries();
+    }catch(_){
+      if(active())$('entryCount').textContent='Could not load predictions. Try refreshing.';
+    }finally{
+      if(active())$('refreshPredictions').disabled=false;
+    }
+  }
+  $('viewPredictions').addEventListener('click',()=>{
+    if(!state||$('viewPredictions').disabled||entryDialog.open)return;
+    entryHunt=current().id;
+    $('predictionHeading').textContent=current().title;
+    $('entrySearch').value='';
+    entryDialog.showModal();
+    return loadEntries();
+  });
+  $('entrySearch').addEventListener('input',renderEntries);
+  $('refreshPredictions').addEventListener('click',loadEntries);
+  $('closePredictionsDialog').addEventListener('click',()=>entryDialog.close());
+  entryDialog.addEventListener('close',()=>{
+    if(entryDialog.open)return;
+    clearEntries();
+    entryHunt='';
+    $('entrySearch').value='';
+  });
+  window.addEventListener('pagehide',()=>{if(entryDialog.open){entryDialog.close();clearEntries();$('entrySearch').value='';}});
   function renderOverlay(){const url=location.origin+'/bonus-hunt-overlay#token='+encodeURIComponent(streamToken);$('overlayUrl').value=url;$('overlayPreview').src=url;}
   function renderAll(){if(reviewingHuntId!==current().id)reviewingHuntId=null;fillDetails();renderLibrary();renderMetrics();renderPhase();renderVisibility();controls();}
   function completePending(){

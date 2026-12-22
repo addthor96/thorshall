@@ -3,6 +3,7 @@
 const crypto = require("node:crypto");
 const hunts = require("./bonus-hunts");
 const Core = require("../../hunt-shared");
+const { readProfile, normalize } = require("./hall-profile-values");
 const { cutoffFor, running, timestamp, validWindowId, windowFor, versionEligible } = require("./hunt-prediction-windows");
 const TWITCH_ID = /^[1-9]\d{0,19}$/;
 const TWITCH_LOGIN = /^[a-z0-9_]{1,25}$/;
@@ -110,6 +111,7 @@ function validateLedger(value, huntId) {
         || requestIds.has(entry.requestId) || !validAdmission(entry)) throw new Error("Invalid prediction record");
     if (twitch) {
       if (!TWITCH_ID.test(entry.userId) || users.has(entry.userId)) throw new Error("Invalid Twitch prediction record");
+      if (entry.rainbet !== undefined && !normalize(entry.rainbet?.name, entry.rainbet?.id)) throw new Error("Invalid prediction profile");
       users.add(entry.userId);
     } else {
       if (entry.authKind !== undefined || entry.userId !== undefined || legacyBrowsers.has(entry.identityHash) || legacyNames.has(entry.nameKey)) throw new Error("Invalid legacy prediction record");
@@ -264,6 +266,10 @@ function createHandler({ connectHunts, connectPredictions, now = () => new Date(
         }
       }
       if (!priorRequest && (!accepting(current.record, current.hunt, ledger) || windowFor(current.record, huntId).id !== operation.windowId)) throw new PredictionError(409, "Predictions changed or closed for this hunt. Refresh before saving.");
+      // The first submitted details stay with this hunt even when the member
+      // later changes their profile. Never include them in public projections.
+      const rainbet = priorRequest ? null : await readProfile(predictionStore, auth.viewer.id);
+      if (!priorRequest && !rainbet) return json(422, { ok: false, needsProfile: true, error: "Add your Rainbet username to your profile before predicting." });
       const ip = typeof event.clientIp === "string" && event.clientIp.length < 100 ? event.clientIp : "unavailable";
       const ipHash = hmac(secret, "prediction-ip-v1:" + at.toISOString().slice(0, 10) + ":" + ip);
       let duplicate = false, editing = false;
@@ -289,8 +295,8 @@ function createHandler({ connectHunts, connectPredictions, now = () => new Date(
         const version = { requestId: operation.requestId, username: auth.viewer.login, nameKey: auth.viewer.login, amountMinor: operation.amountMinor,
           ipHash, createdAt: savedAt, sequence: nextSequence(ledger), windowId: operation.windowId, admittedAt: null, expectedRevision: operation.expectedRevision };
         const next = { ...ledger, entries: [...ledger.entries] };
-        if (own) next.entries[ownIndex] = { ...own, revisions: [...(own.revisions || []), { ...version, parentRevision: lastStored.requestId }] };
-        else next.entries.push({ ...version, authKind: "twitch", userId: auth.viewer.id, identityHash: hmac(secret, "prediction-twitch-v1:" + auth.viewer.id) });
+        if (own) next.entries[ownIndex] = { ...own, rainbet: own.rainbet || rainbet, revisions: [...(own.revisions || []), { ...version, parentRevision: lastStored.requestId }] };
+        else next.entries.push({ ...version, rainbet, authKind: "twitch", userId: auth.viewer.id, identityHash: hmac(secret, "prediction-twitch-v1:" + auth.viewer.id) });
         if (reservedLedgerBytes(next) > MAX_LEDGER_BYTES) throw new PredictionError(429, "This hunt has reached its prediction limit.");
         const result = await predictionStore.setJSON(ledgerKey(huntId), next, etag ? { onlyIfMatch: etag } : { onlyIfNew: true });
         if (result?.modified === true && typeof result.etag === "string" && result.etag) { ledger = next; break; }
@@ -338,4 +344,4 @@ function createHandler({ connectHunts, connectPredictions, now = () => new Date(
 }
 
 module.exports = { createHandler, storeName, ledgerKey, HEADERS, MAX_BODY_BYTES, MAX_ENTRIES, MAX_IP_ENTRIES, MAX_REVISIONS,
-  PredictionError, parseAmount, validateLedger, eligibleEntries, finalBalanceMinor, summary, verifiedUser };
+  PredictionError, parseAmount, validateLedger, eligibleEntries, finalBalanceMinor, summary, verifiedUser, readLedger, readHunt, urlFor };

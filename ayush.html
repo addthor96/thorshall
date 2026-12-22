@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>Ayush | Thor's Hall — Play on Rainbet</title>
@@ -38,7 +39,7 @@
       backdrop-filter:blur(12px);
     }
     .nav{height:76px;display:flex;align-items:center;justify-content:space-between;gap:24px}
-    .brand{font-weight:950;letter-spacing:.08em;font-size:22px}
+    .brand{display:flex;align-items:center;gap:9px;font-weight:950;letter-spacing:.08em;font-size:22px}
     .brand span{
       background:linear-gradient(90deg,#fff,#f0c9ff 38%,#ff5ad7 68%,#9d7aff);
       -webkit-background-clip:text;background-clip:text;color:transparent;
@@ -137,15 +138,15 @@
     .dashboard button:focus-visible{outline:2px solid #fff;outline-offset:3px}
     .dashboard #stats-status{margin:16px 0;font-size:13px}
     @media(max-width:1000px){.hero-layout{grid-template-columns:1fr}.dashboard{width:100%;max-width:700px;margin:auto}}
-    @media(max-width:420px){.brand{font-size:18px}.nav{gap:10px}.navlinks{gap:0}.navbtn{padding:10px}.eyebrow{letter-spacing:.06em}.bonus{gap:8px;padding:12px}.bonus strong{font-size:24px}}
+    @media(max-width:420px){.brand{font-size:clamp(14px,4.7vw,18px)}.brand img{width:27px;height:27px}.nav{gap:10px}.navlinks{gap:0}.navbtn{padding:10px}.eyebrow{letter-spacing:.06em}.bonus{gap:8px;padding:12px}.bonus strong{font-size:24px}}
   </style>
 </head>
 <body>
   <header>
     <div class="wrap nav">
-      <a class="brand" href="/"><span>THOR'S HALL</span></a>
+      <a class="brand" href="/"><img src="/img/hall-hammer.png" alt="" width="32" height="32"><span>THOR'S HALL</span></a>
       <nav class="navlinks">
-        <a href="/guide">Guide</a>
+        <a href="/info#wallet-videos">Videos</a>
         <a href="/info">Info</a>
         <a class="navbtn" href="/join?src=ayush&amp;campaign=ayush" target="_blank" rel="nofollow sponsored noopener">Join Rainbet</a>
       </nav>

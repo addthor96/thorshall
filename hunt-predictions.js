@@ -275,7 +275,7 @@
     nodes.submit = element('button', 'prediction-submit', 'Submit prediction'); nodes.submit.type = 'submit';
     nodes.cancel = element('button', 'prediction-cancel', 'Cancel'); nodes.cancel.type = 'button'; nodes.cancel.hidden = true;
     var formActions = element('div', 'prediction-form-actions'); append(formActions, nodes.submit, nodes.cancel);
-    var rules = element('p', 'prediction-rules', 'One prediction per Twitch account for this hunt. Your latest saved guess appears in the public list. Free to enter.');
+    var rules = element('p', 'prediction-rules', 'One prediction per Twitch account. Your Twitch name and guess are public. Your Rainbet username is required and visible only to you and the admin. Free to enter.');
     rules.id = 'prediction-rules'; nodes.form.setAttribute('aria-describedby', rules.id);
     append(nodes.form, amount.wrapper, hidden, formActions, rules);
     nodes.mine = element('div', 'prediction-mine'); nodes.mine.hidden = true;
@@ -453,7 +453,7 @@
       if (epoch !== privacyEpoch) { var discarded = new Error('Prediction view changed.'); discarded.discard = true; throw discarded; }
       if (!response.ok || !data.ok) {
         var error = new Error(typeof data.error === 'string' ? data.error : 'Predictions are temporarily unavailable. Please try again.');
-        error.status = response.status; throw error;
+        error.status = response.status; error.needsProfile = response.status === 422 && data.needsProfile === true; throw error;
       }
       if (data.huntId !== (method === 'GET' ? payload : payload.huntId) || !validWindowId(data.windowId) || typeof data.accepting !== 'boolean' || !Number.isSafeInteger(data.count) || data.count < 0
           || typeof data.authConfigured !== 'boolean' || !validViewer(data.viewer)
@@ -595,7 +595,14 @@
     var payload = state.pending, windowEpoch = state.windowEpoch;
     state.saving = true; update(context);
     try {
-      var data = await api('POST', payload);
+      var data;
+      try { data = await api('POST', payload); }
+      catch (profileError) {
+        if (!profileError.needsProfile || !window.HallProfile || !active(context) || state.epoch !== privacyEpoch || windowEpoch !== state.windowEpoch) throw profileError;
+        var linked = await window.HallProfile.open(payload.viewerId);
+        if (!linked || !active(context) || state.epoch !== privacyEpoch || state.pending !== payload || windowEpoch !== state.windowEpoch) throw profileError;
+        data = await api('POST', payload);
+      }
       if (windowEpoch !== state.windowEpoch) return;
       if (!apply(state, data)) return;
       state.pending = null; state.editing = false; state.editRevision = null; state.dirty = false; state.draft.amount = ''; nodes.amount.value = ''; clearDraft(context.hunt.id);

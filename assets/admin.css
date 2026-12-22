@@ -54,8 +54,11 @@ body.admin-workspace::before{display:none}
 .giveaway-counter{padding:0 0 17px}
 .giveaway-counter-label{font-size:11px;color:#9aa8bb}
 .giveaway-counter>strong{display:block;font-size:35px;font-weight:550;letter-spacing:-1.2px;font-variant-numeric:tabular-nums;color:#ead4a3;line-height:1.15;margin:7px 0;overflow-wrap:anywhere}
-.giveaway-counter>p{font-size:11px;color:#8595ac;margin:0}
-.giveaway-counter>p>span{color:#bdc8d7;font-variant-numeric:tabular-nums}
+#giveaway-tips{display:block;width:100%;margin:0;box-sizing:border-box;overflow:hidden;resize:none;background:#101823;border:1px dashed #9f895e;border-radius:9px;font:500 16px/22px var(--sans);padding:15px 8px;color:var(--gold-bright);text-align:center}
+#giveaway-tips::placeholder{color:#ead29f;opacity:1}
+#giveaway-tips:focus{outline:2px solid var(--gold);outline-offset:2px;border-style:solid}
+#giveaway-tips:disabled{opacity:.55}
+.giveaway-history-details .giveaway-form{margin-top:14px}
 .giveaway-entry-panel{min-width:0}
 .giveaway-form>label{display:block;font-size:11px;font-weight:550;color:#bdc9d9;margin-bottom:8px}
 .giveaway-amount-row{display:flex;align-items:stretch;gap:7px}
@@ -67,12 +70,12 @@ body.admin-workspace::before{display:none}
 .giveaway-input-wrap:has(input[aria-invalid=true]){border-color:#aa7566}
 .giveaway-input-wrap:has(input:disabled){opacity:.6}
 .giveaway-amount-row>.button{font-size:10px;min-height:40px;padding:9px 11px}
-.giveaway-status{font-size:10px;color:#8c9db3;line-height:1.6;margin:8px 0 0;min-height:16px}
+.giveaway-status{font-size:13px;color:#b4c3d5;line-height:1.5;margin:8px 0 0;min-height:19px}
 .giveaway-status[data-state=error]{color:#f1b6ab}
 .giveaway-status[data-state=success]{color:#afd0b6}
 .giveaway-error{margin-top:12px;margin-bottom:10px}
 .giveaway-history-details{margin-top:12px;border-top:1px solid #354153;padding-top:11px}
-.giveaway-history-details>summary{font-size:10px;font-weight:550;color:#a3b2c7;cursor:pointer;list-style-position:inside}
+.giveaway-history-details>summary{font-size:13px;font-weight:550;color:#b5c1d0;cursor:pointer;list-style-position:inside}
 .giveaway-history-details[open]>summary{color:#d8c6a1}
 .giveaway-history{display:grid;grid-template-columns:1fr;gap:7px;margin-top:11px;max-height:320px;overflow:auto;scrollbar-width:thin;scrollbar-color:#46556a transparent}
 .giveaway-entry,.giveaway-record,.giveaway-row{display:flex;align-items:center;justify-content:space-between;gap:14px;border:1px solid #2c3747;border-radius:8px;padding:13px 14px;background:#10182266;min-width:0}

@@ -34,7 +34,7 @@ async function start(handler, options = {}) {
   const initialUrl = new URL(options.href || 'https://thorshall.test/bonus-hunt' + (options.search || '') + (options.hash || ''));
   const pageLocation = { href: initialUrl.href, origin: options.locationOrigin || initialUrl.origin, pathname: initialUrl.pathname, search: initialUrl.search, hash: initialUrl.hash };
   const historyCalls = [], historyState = { view: 'test' };
-  const browser = { crypto: { randomUUID: () => '00000000-0000-4000-8000-' + String(++uuid).padStart(12, '0') }, matchMedia: () => motion };
+  const browser = { HallProfile: options.profile, crypto: { randomUUID: () => '00000000-0000-4000-8000-' + String(++uuid).padStart(12, '0') }, matchMedia: () => motion };
   if (!options.noHistory) browser.history = { state: historyState, replaceState(state, title, url) {
     if (options.historyThrows) throw new Error('History is restricted');
     historyCalls.push({ state, title, url });
@@ -709,4 +709,22 @@ test('an edited draft survives an expired sign-in and is restored after returnin
   assert.equal(returned.byClass('prediction-form')[0].hidden, false);
   assert.equal(returned.byClass('prediction-submit')[0].textContent, 'Save changes');
   assert.equal(returned.byClass('prediction-mine')[0].children[1].textContent, '$100.00');
+});
+
+test('only a blocked submission asks for a profile, and retry needs explicit confirmation', async () => {
+  for (const confirm of [true, false]) {
+    let prompts = 0, posts = 0;
+    const app = await start(call => {
+      if (call.method === 'GET') return response(summary());
+      if (++posts === 1) return response({ok:false, needsProfile:true, error:'Please add your name.'}, 422);
+      return response(summary('hunt-a',{mine:{amountMinor:4200}}));
+    }, {profile:{open:async id => {assert.equal(id,viewer.id); prompts++; return confirm;}}});
+    await app.view();
+    assert.equal(prompts,0);
+    app.input('prediction-amount','42'); await app.submit();
+    assert.equal(prompts,1);
+    assert.equal(posts,confirm?2:1);
+    if (confirm) assert.deepEqual(app.calls[1].body,app.calls[2].body);
+    else assert.equal(app.node('prediction-amount').value,'42');
+  }
 });

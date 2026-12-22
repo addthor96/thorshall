@@ -6,6 +6,7 @@ const STORE_NAME = "thorshall-giveaways-v1";
 const LEDGER_KEY = "completed-giveaways";
 const MAX_ENTRY_MINOR = 10000000000;
 const MAX_ENTRIES = 5000;
+const MAX_TIP_BATCH = 1000;
 const MAX_LEDGER_BYTES = 4 * 1024 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -32,7 +33,31 @@ function parseAmount(value) {
   return Number(minor);
 }
 
+function tipOperations(tips) {
+  if (!Array.isArray(tips) || tips.length < 1 || tips.length > MAX_TIP_BATCH) {
+    throw new GiveawayError(400, "Paste between 1 and 1,000 tips at a time.");
+  }
+  const unique = new Map();
+  for (const tip of tips) {
+    if (!keys(tip, ["id", "amount"]) || typeof tip.id !== "string" || !/^[a-f0-9]{64}$/.test(tip.id)) {
+      throw new GiveawayError(400, "Invalid tip reference.");
+    }
+    const amountMinor = parseAmount(tip.amount);
+    // Map each fingerprint to the existing ledger's UUID shape. Its identity
+    // survives partial re-pastes and voids, independently of order and amount.
+    const hex = createHash("sha256").update("Rainbet tip:" + tip.id).digest("hex");
+    const requestId = [hex.slice(0, 8), hex.slice(8, 12), "4" + hex.slice(13, 16), "8" + hex.slice(17, 20), hex.slice(20, 32)].join("-");
+    const digest = createHash("sha256").update(hex + ":" + amountMinor).digest("hex");
+    if (unique.has(requestId) && unique.get(requestId).digest !== digest) {
+      throw new GiveawayError(409, "A repeated tip has conflicting amounts. Check the pasted history.");
+    }
+    unique.set(requestId, { method: "POST", requestId, amountMinor, digest });
+  }
+  return [...unique.values()];
+}
+
 function validateInput(body, method) {
+  if (method === "POST" && keys(body, ["tips"]) && Object.hasOwn(body, "tips")) return tipOperations(body.tips);
   const allowed = method === "POST" ? ["requestId", "amount"] : ["requestId", "entryId", "expectedRevision"];
   if (!keys(body, allowed)) throw new GiveawayError(400, "Unsupported giveaway fields.");
   if (!validId(body.requestId)) throw new GiveawayError(400, "A valid request ID is required.");
@@ -114,42 +139,53 @@ async function readLedger(store) {
   catch { throw new Error("Invalid stored giveaway ledger"); }
 }
 
-function findOperation(ledger, operation) {
-  const existing = ledger.operations.find(item => item.requestId === operation.requestId);
-  if (!existing) return null;
-  if (existing.digest !== operation.digest) throw new GiveawayError(409, "This request ID was already used for another change. Reload before trying again.");
-  return existing;
+function pendingOperations(ledger, operations) {
+  const history = new Map(ledger.operations.map(item => [item.requestId, item.digest]));
+  return operations.filter(operation => {
+    if (!history.has(operation.requestId)) return true;
+    if (history.get(operation.requestId) !== operation.digest) {
+      throw new GiveawayError(409, "This request ID was already used for another change. Reload before trying again.");
+    }
+    return false;
+  });
+}
+
+function appendOperation(ledger, operation, timestamp) {
+  let entry;
+  if (operation.method === "POST") {
+    if (ledger.entries.length >= MAX_ENTRIES) throw new GiveawayError(409, "The giveaway ledger has reached its storage limit. Contact the site owner.");
+    const nextTotal = BigInt(ledger.totalMinor) + BigInt(operation.amountMinor);
+    if (nextTotal > BigInt(Number.MAX_SAFE_INTEGER)) throw new GiveawayError(409, "This amount would exceed the supported total.");
+    entry = { id: operation.requestId, amountMinor: operation.amountMinor, createdAt: timestamp, status: "recorded" };
+    ledger.entries.push(entry); ledger.totalMinor = Number(nextTotal); ledger.count++;
+  } else {
+    if (ledger.revision !== operation.expectedRevision) throw new GiveawayError(409, "The giveaway total changed. Reload and review the entry before undoing it.");
+    entry = ledger.entries.find(item => item.id === operation.entryId);
+    if (!entry) throw new GiveawayError(404, "Giveaway entry not found.");
+    if (entry.status === "void") throw new GiveawayError(409, "This entry has already been undone.");
+    entry.status = "void"; entry.voidedAt = timestamp;
+    ledger.totalMinor -= entry.amountMinor; ledger.count--;
+  }
+  ledger.revision++;
+  ledger.operations.push({ requestId: operation.requestId, digest: operation.digest, entryId: entry.id, method: operation.method, revision: ledger.revision, recordedAt: timestamp });
 }
 
 async function writeEntry(store, operation, now) {
+  const operations = Array.isArray(operation) ? operation : [operation];
   for (let attempt = 0; attempt < 8; attempt++) {
     const { ledger, etag } = await readLedger(store);
-    if (findOperation(ledger, operation)) return { ledger, duplicate: true };
+    // Recheck the entire batch after a conflicting write, then save once.
+    const pending = pendingOperations(ledger, operations);
+    if (!pending.length) return { ledger, duplicate: true };
     const timestamp = now.toISOString();
     if (!validTimestamp(timestamp)) throw new Error("Giveaway clock unavailable");
-    let entry;
-    if (operation.method === "POST") {
-      if (ledger.entries.length >= MAX_ENTRIES) throw new GiveawayError(409, "The giveaway ledger has reached its storage limit. Contact the site owner.");
-      const nextTotal = BigInt(ledger.totalMinor) + BigInt(operation.amountMinor);
-      if (nextTotal > BigInt(Number.MAX_SAFE_INTEGER)) throw new GiveawayError(409, "This amount would exceed the supported total.");
-      entry = { id: operation.requestId, amountMinor: operation.amountMinor, createdAt: timestamp, status: "recorded" };
-      ledger.entries.push(entry); ledger.totalMinor = Number(nextTotal); ledger.count++;
-    } else {
-      if (ledger.revision !== operation.expectedRevision) throw new GiveawayError(409, "The giveaway total changed. Reload and review the entry before undoing it.");
-      entry = ledger.entries.find(item => item.id === operation.entryId);
-      if (!entry) throw new GiveawayError(404, "Giveaway entry not found.");
-      if (entry.status === "void") throw new GiveawayError(409, "This entry has already been undone.");
-      entry.status = "void"; entry.voidedAt = timestamp;
-      ledger.totalMinor -= entry.amountMinor; ledger.count--;
-    }
-    ledger.revision++;
-    ledger.operations.push({ requestId: operation.requestId, digest: operation.digest, entryId: entry.id, method: operation.method, revision: ledger.revision, recordedAt: timestamp });
+    for (const change of pending) appendOperation(ledger, change, timestamp);
     if (Buffer.byteLength(JSON.stringify(ledger)) > MAX_LEDGER_BYTES) throw new GiveawayError(409, "The giveaway ledger has reached its storage limit. Contact the site owner.");
     const result = await store.setJSON(LEDGER_KEY, ledger, etag ? { onlyIfMatch: etag } : { onlyIfNew: true });
     if (result?.modified === false) continue;
     if (result?.modified !== true || typeof result.etag !== "string" || !result.etag) throw new Error("Unconfirmed giveaway write");
     const confirmed = await readLedger(store);
-    if (!findOperation(confirmed.ledger, operation)) throw new Error("Giveaway write could not be confirmed");
+    if (pendingOperations(confirmed.ledger, operations).length) throw new Error("Giveaway write could not be confirmed");
     return { ledger: confirmed.ledger, duplicate: false };
   }
   throw new GiveawayError(409, "Another giveaway update is in progress. Retry the same save shortly.");

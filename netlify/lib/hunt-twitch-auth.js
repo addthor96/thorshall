@@ -55,6 +55,7 @@ async function openStore(event) {
   return getStore({ name: storeName(event), consistency: "strong" });
 }
 function safeReturn(value) {
+  if (value === "/") return "/";
   if (typeof value !== "string" || value.length > 200 || /[\u0000-\u0020\\]/.test(value)) return "/bonus-hunt";
   return /^\/bonus-hunt(?:#hunt=[A-Za-z0-9_-]{1,80})?$/.test(value) ? value : "/bonus-hunt";
 }
@@ -136,7 +137,7 @@ function validSession(record, config, now) {
     && Number.isSafeInteger(record.tokenExpiresAt) && record.createdAt <= record.checkedAt && record.checkedAt <= now
     && record.expiresAt <= record.createdAt + SESSION_MS && record.expiresAt <= record.tokenExpiresAt && record.expiresAt > now && record.tokenExpiresAt > now;
 }
-async function readSession(event, config, options) {
+async function readSession(event, config, options, revalidateUserId) {
   const supplied = readCookie(event, SESSION_COOKIE);
   if (!validOpaque(config, "twitch-session-v1", supplied)) return null;
   const store = await options.connectStore(event), key = keyFor("session", supplied);
@@ -146,7 +147,9 @@ async function readSession(event, config, options) {
   if (!validSession(record, config, now)) {
     await remove(store, key); return null;
   }
-  if (now - record.checkedAt < VALIDATE_MS) return record;
+  // Opening Admin requires a fresh Twitch verification even for a recently
+  // validated session. Normal prediction requests keep their existing cache.
+  if (record.user.id !== revalidateUserId && now - record.checkedAt < VALIDATE_MS) return record;
   const identity = await twitchIdentity(config, decrypt(config, key, record.token), options.fetcher, () => options.now().getTime());
   if (!identity) { await remove(store, key); return null; }
   if (identity.user.id !== record.user.id) { await remove(store, key); return null; }
@@ -154,6 +157,9 @@ async function readSession(event, config, options) {
   updated.expiresAt = Math.min(updated.expiresAt, updated.tokenExpiresAt);
   const result = await store.setJSON(key, updated, { onlyIfMatch: entry.etag });
   if (!result?.modified) {
+    // An owner request must never substitute cached identity data for the
+    // profile verified above. A concurrent change requires a fresh attempt.
+    if (record.user.id === revalidateUserId) throw new AuthUnavailable();
     const latest = await store.getWithMetadata(key, { type: "json", consistency: "strong" });
     if (!validSession(latest?.data, config, options.now().getTime()) || latest.data.checkedAt < now - VALIDATE_MS || latest.data.user.id !== record.user.id) throw new AuthUnavailable();
     return latest.data;
@@ -166,7 +172,7 @@ async function predictionAuthInfo(event, options = {}) {
   const info = { viewer: null, authConfigured: Boolean(config), loginUrl: ENDPOINT + "?action=login&return=" + encodeURIComponent(returnPath), logoutUrl: ENDPOINT + "?action=logout", authExpiresAt: null, authRevalidateAt: null };
   if (!config) return info;
   try {
-    const session = await readSession(event, config, settings);
+    const session = await readSession(event, config, settings, options.revalidateUserId);
     if (session) { info.viewer = { ...session.user }; info.authExpiresAt = new Date(session.expiresAt).toISOString(); info.authRevalidateAt = new Date(Math.min(session.expiresAt, session.checkedAt + VALIDATE_MS)).toISOString(); }
     return info;
   } catch { throw new AuthUnavailable(); }
@@ -177,7 +183,7 @@ function redirect(location, cookies = []) { return { statusCode: 303, headers: {
 function returnError(path, value) { const [pathname, hash] = safeReturn(path).split("#"); return pathname + "?twitch=" + value + (hash ? "#" + hash : ""); }
 function returnSuccess(path) {
   // An explicit destination query prevents Netlify from carrying OAuth callback
-  // parameters into the public hunt URL. The page removes this safe marker.
+  // parameters into the public page URL. The page removes this safe marker.
   const [pathname, hash] = safeReturn(path).split("#");
   return pathname + "?twitch=connected" + (hash ? "#" + hash : "");
 }
@@ -216,7 +222,10 @@ function createHandler(options = {}) {
         }
       }
       catch { return result(503, { ok: false, error: new AuthUnavailable().message }); }
-      return { ...result(200, { ok: true, user: null }), cookies: [cookie(config, SESSION_COOKIE, "", 0), clearState] };
+      const cookies = [cookie(config, SESSION_COOKIE, "", 0), clearState];
+      const stats = require("./stats-auth");
+      if (stats.isTwitchGrant(event)) cookies.push(stats.expiredCookie(stats.COOKIE_NAME));
+      return { ...result(200, { ok: true, user: null }), cookies };
     }
     let store, returnPath = "/bonus-hunt";
     try {

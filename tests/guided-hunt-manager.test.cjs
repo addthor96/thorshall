@@ -7,13 +7,17 @@ const source=fs.readFileSync(require.resolve('../hunt-admin.js'),'utf8');
 const clone=value=>structuredClone(value);
 function initial(rows=[],status='collecting'){return{schema:2,activeId:'hunt-a',hunts:[{id:'hunt-a',title:'Test hunt',date:'2026-11-16',currency:'USD',start:1000,balance:0,status,rows}],settings:{public:true}};}
 function bonus(id,slot,payout=null){return{id,slot,provider:'',bet:10,payout};}
-async function start({data=initial(),mutate,seedStorage=[],confirm=()=>true}={}){
+async function start({data=initial(),mutate,profiles,seedStorage=[],confirm=()=>true}={}){
   const nodes=new Map(),events=new Map(),timers=new Map(),storage=new Map(seedStorage),retired=new Set(data.hunts.filter(h=>h.status==='complete').map(h=>h.id));let timerId=0,version=1,server=clone(data),writes=0,closed={};
   const windows=()=>Object.fromEntries(server.hunts.map(h=>[h.id,{closedAt:closed[h.id]||null,reopenable:server.activeId===h.id&&h.status==='opening'&&!retired.has(h.id),accepting:server.settings.public&&server.activeId===h.id&&Windows.running(h)&&!closed[h.id]}]));
   const document={activeElement:null,getElementById:id=>{if(!nodes.has(id))throw new Error('Missing DOM element '+id);return nodes.get(id);},createElement:()=>({click(){}})};
   class Element{
     constructor(id,attrs){this.id=id;this.value='';this.textContent='';this.innerHTML='';this.hidden=/\bhidden\b/.test(attrs);this.disabled=/\bdisabled\b/.test(attrs);this.dataset={};this.style={};this.attributes={};this.listeners={};this.classes=new Set();this.classList={add:x=>this.classes.add(x),remove:x=>this.classes.delete(x),toggle:(x,on)=>{if(on===undefined)on=!this.classes.has(x);if(on)this.classes.add(x);else this.classes.delete(x);return on;},contains:x=>this.classes.has(x)};}
     addEventListener(name,fn){this.listeners[name]=fn;}
+    append(child){(this.children||=[]).push(child);}
+    replaceChildren(...children){this.children=children;}
+    showModal(){this.open=true;}
+    close(){this.open=false;this.fire('close');}
     setAttribute(key,value){this.attributes[key]=String(value);}
     focus(){if(!this.disabled)document.activeElement=this;}
     select(){this.selectionStart=0;this.selectionEnd=this.value.length;}
@@ -21,11 +25,13 @@ async function start({data=initial(),mutate,seedStorage=[],confirm=()=>true}={})
     click(){return this.fire('click');}
     fire(type,target=this){return this.listeners[type]?.({target,preventDefault(){}});}
   }
-  for(const [,attrs,id]of html.matchAll(/<[a-z]+([^>]*\bid="([^"]+)"[^>]*)>/g))nodes.set(id,new Element(id,attrs));
+  document.createElement=tag=>new Element(tag,'');
+  for(const [,attrs,id]of html.matchAll(/<[a-z0-9]+([^>]*\bid="([^"]+)"[^>]*)>/g))nodes.set(id,new Element(id,attrs));
   const calls=[],confirmations=[];
   const context={document,window:{HuntCore:Core,addEventListener:(name,fn)=>events.set(name,fn)},location:{origin:'https://thorshall.test'},sessionStorage:{setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k)||null,removeItem:k=>storage.delete(k)},localStorage:{getItem:()=>null},navigator:{clipboard:{writeText:async()=>{}}},AbortSignal,URL,Blob,Date,Intl,confirm:message=>{confirmations.push(message);return confirm(message);},setTimeout:fn=>{timers.set(++timerId,fn);return timerId;},clearTimeout:id=>timers.delete(id),
     fetch:async(url,options={})=>{
       const body=options.body?JSON.parse(options.body):undefined;calls.push({url,method:options.method,body:clone(body)});
+      if(url.startsWith('/.netlify/functions/hall-profile?'))return profiles(url,options);
       if(options.method==='GET')return{ok:true,status:200,json:async()=>({ok:true,state:clone(server),revision:'v'+version,streamToken:'x'.repeat(43),predictionWindows:windows()})};
       writes++;let result=mutate?await mutate(body,writes,options):null;if(result instanceof Error)throw result;
       if(result?.status)return{ok:false,status:result.status,json:async()=>({ok:false,error:result.error||'Save failed',...(result.errorCode?{errorCode:result.errorCode}:{})})};
@@ -43,6 +49,59 @@ async function start({data=initial(),mutate,seedStorage=[],confirm=()=>true}={})
   const target=(key,value)=>({closest:selector=>selector==='[data-'+key+']'?{dataset:{[key.replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]:value}}:null});
   return{nodes,events,calls,confirmations,storage,settle,activeElement:()=>document.activeElement,saved:()=>clone(server),windows:()=>clone(windows()),field:(id,value)=>{nodes.get(id).value=String(value);return nodes.get(id).fire('input');},fire:(id,type='click',t)=>nodes.get(id).fire(type,t),target};
 }
+
+test('private entries load only on request, remain outside hunt data, and clear on close',async()=>{
+  const entries=[
+    {username:'player',amountMinor:1205,rainbetName:'<img src=x>',rainbetId:'123456'},
+    {username:'legacy',amountMinor:0,rainbetName:'',rainbetId:''}
+  ];
+  const app=await start({profiles:async(url,opts)=>{
+    assert.equal(url,'/.netlify/functions/hall-profile?hunt=hunt-a');
+    assert.equal(opts.credentials,'same-origin');
+    assert.equal(opts.headers['X-Thorshall-Request'],'hall-profile');
+    assert.equal(opts.cache,'no-store');
+    return {ok:true,json:async()=>({ok:true,currency:'USD',entries})};
+  }});
+  assert.equal(app.calls.length,1);
+  await app.fire('viewPredictions');
+  const rows=app.nodes.get('entryRows');
+  assert.equal(rows.children.length,2);
+  assert.equal(rows.children[0].children[1].textContent,'<img src=x>');
+  assert.equal(rows.children[0].children[1].innerHTML,'');
+  assert.equal(rows.children[0].children[3].textContent,'$12.05');
+  assert.equal(rows.children[1].children[1].textContent,'—');
+  assert.equal(rows.children[1].children[3].textContent,'$0.00');
+  app.field('entrySearch','12345');assert.equal(rows.children.length,1);
+  app.field('entrySearch','LEGACY');assert.equal(rows.children[0].children[0].textContent,'legacy');
+  app.fire('closePredictionsDialog');
+  assert.equal(rows.children.length,0);assert.equal(app.nodes.get('entrySearch').value,'');
+  assert.equal(app.calls.every(c=>c.method==='GET'),true);
+  app.field('huntTitle','Edited hunt');
+  assert.doesNotMatch(JSON.stringify([...app.storage]),/rainbetId|123456|legacy/);
+  await app.fire('saveNow');assert.doesNotMatch(JSON.stringify(app.saved()),/rainbetId|123456|legacy/);
+});
+
+test('private entries distinguish empty results, permission errors and stale requests',async()=>{
+  let release,attempt=0;
+  const app=await start({profiles:async()=>{
+    attempt++;
+    if(attempt===1) return new Promise(resolve=>{release=resolve;});
+    if(attempt===2) return {ok:true,json:async()=>({ok:true,currency:'USD',entries:[]})};
+    return {ok:false,status:403};
+  }});
+  const pending=app.fire('viewPredictions');
+  app.fire('closePredictionsDialog');
+  await app.fire('viewPredictions');
+  release({ok:true,json:async()=>({ok:true,currency:'USD',entries:[{username:'stale',amountMinor:0}]})});
+  await pending;
+  assert.equal(app.nodes.get('entryCount').textContent,'No predictions yet.');
+  assert.equal(app.nodes.get('entryRows').children.length,0);
+  await app.fire('refreshPredictions');
+  assert.match(app.nodes.get('entryCount').textContent,/Sign in as admin/);
+  assert.equal(app.nodes.get('predictionTable').hidden,true);
+  app.events.get('pagehide')();
+  assert.equal(app.nodes.get('predictionDialog').open,false);
+});
 
 test('quick collection adds a valid named bonus, keeps the bet and focuses the next slot',async()=>{
   const app=await start();app.field('newSlotName','<img src=x>');app.field('newSlotBet','10');app.fire('slotEntryForm','submit');

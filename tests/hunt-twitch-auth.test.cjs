@@ -74,6 +74,18 @@ test("OAuth requests only basic identity and returns to the selected hunt", asyn
   assert.ok(app.calls.every(call => call.options.signal instanceof AbortSignal && call.options.redirect === "error"));
 });
 
+test("home sign-in accepts only the exact root path and returns a verified session there", async () => {
+  assert.equal(auth.safeReturn("/"), "/");
+  for (const path of ["/?next=/admin", "/#hunt=home", "//other.test", "/%2Fother.test", "/index.html", "/admin", undefined]) {
+    assert.equal(auth.safeReturn(path), "/bonus-hunt");
+  }
+  const app = setup(), login = await app.login("/");
+  assert.equal(login.response.statusCode, 303);
+  assert.equal(login.response.headers.Location, "/?twitch=connected");
+  const session = payload(await app.handler(event("session", { cookie: login.sessionCookie })));
+  assert.equal(session.user.id, "123456789");
+});
+
 test("successful callbacks replace provider query parameters with a safe marker and keep session cookies", async () => {
   const app = setup(), selected = "/bonus-hunt#hunt=selected-hunt_2";
   const start = await app.handler(event("login", { query: { return: selected } }));

@@ -9,17 +9,18 @@ function renderAdminPage() {
   <meta name="robots" content="noindex,nofollow,noarchive">
   <meta name="theme-color" content="#0e1219">
   <title>Admin | Thor's Hall</title>
-  <link rel="icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
   <link rel="stylesheet" href="/assets/partner-dashboard.css">
-  <link rel="stylesheet" href="/assets/admin.css?v=20261118-compact">
+  <link rel="stylesheet" href="/assets/admin.css?v=20261221-tips">
   <script src="/assets/admin.js?v=20261118-compact" defer></script>
-  <script src="/assets/admin-giveaways.js?v=20261118-giveaways" defer></script>
+  <script src="/assets/rainbet-tips.js?v=20261221-paste2" defer></script>
+  <script src="/assets/admin-giveaways.js?v=20261221-tips" defer></script>
 </head>
 <body class="admin-workspace">
   <a class="skip-link" href="#main">Skip to admin</a>
   <header class="site-header"><div class="shell header-inner">
     <a class="brand" href="/admin" aria-label="Thor's Hall admin home">
-      <svg class="brand-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="32" r="30" stroke="currentColor" stroke-width="1.5"/><path d="M18 18l10 7 4-13 4 13 10-7-5 14v18l-9 6-9-6V32l-5-14Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M23 32h18M27 37l5 6 5-6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+      <img class="brand-mark" src="/img/hall-hammer.png" alt="" width="43" height="43">
       <span>THOR'S HALL<small>OWNER WORKSPACE</small></span>
     </a>
     <nav class="header-nav" aria-label="Admin navigation"><a href="/">View website <span aria-hidden="true">↗</span></a><a class="logout" href="/.netlify/functions/stats-session?logout=1">Sign out</a></nav>
@@ -35,14 +36,17 @@ function renderAdminPage() {
       <aside class="panel giveaways-panel" id="giveaways-panel" aria-labelledby="giveaways-title">
         <div class="section-toolbar"><div><h2 id="giveaways-title">Giveaway tracker</h2></div><span class="section-meta">USD</span></div>
         <div class="giveaway-workspace">
-          <div class="giveaway-counter" aria-label="Recorded giveaway totals"><span class="giveaway-counter-label">Total given away</span><strong id="giveaway-total">—</strong><p><span id="giveaway-count">—</span></p></div>
+          <div class="giveaway-counter"><span class="giveaway-counter-label">Total given away</span><strong id="giveaway-total" aria-live="polite">—</strong></div>
           <div class="giveaway-entry-panel">
-            <form id="giveaway-form" class="giveaway-form"><label for="giveaway-amount">Amount (USD)</label><div class="giveaway-amount-row"><div class="giveaway-input-wrap"><span aria-hidden="true">$</span><input id="giveaway-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required disabled></div><button type="submit" class="button" id="giveaway-submit" disabled>Record giveaway</button></div></form>
-            <p id="giveaway-status" class="giveaway-status" role="status">Loading giveaway records…</p>
+            <textarea id="giveaway-tips" rows="1" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Paste Rainbet tips" aria-describedby="giveaway-status" placeholder="Paste Rainbet tips here" disabled></textarea>
+            <p id="giveaway-status" class="giveaway-status" role="status">Loading total…</p>
             <div id="giveaway-error" class="error-panel giveaway-error" role="alert" hidden></div><button id="giveaway-retry" type="button" class="quiet-button" hidden disabled>Try again</button>
           </div>
         </div>
-        <details class="giveaway-history-details"><summary>Recent giveaways</summary><div id="giveaway-history" class="giveaway-history" aria-busy="true"></div><p id="giveaway-empty" class="giveaway-empty" hidden>No giveaways recorded yet.</p></details>
+        <details class="giveaway-history-details"><summary>Manual entry &amp; undo</summary>
+          <form id="giveaway-form" class="giveaway-form"><label for="giveaway-amount">Other giveaways (USD)</label><div class="giveaway-amount-row"><div class="giveaway-input-wrap"><span aria-hidden="true">$</span><input id="giveaway-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required disabled></div><button type="submit" class="button" id="giveaway-submit" disabled>Record giveaway</button></div></form>
+          <div id="giveaway-history" class="giveaway-history" aria-busy="true"></div><p id="giveaway-empty" class="giveaway-empty" hidden>No giveaways recorded yet.</p>
+        </details>
       </aside>
       <section class="tools-section" aria-labelledby="tools-title">
         <div class="section-toolbar"><div><h2 id="tools-title">Tools</h2></div></div>

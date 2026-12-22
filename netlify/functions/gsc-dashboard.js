@@ -19,6 +19,7 @@ function loginPage(message = "") {
 <html lang="en">
 <head>
 <meta charset="utf-8">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive">
 <title>Thor's Hall — GSC Login</title>
@@ -35,7 +36,7 @@ input:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(239,200,101,.12)}
 </head>
 <body>
 <main class="card">
-<div class="brand">Thor's Hall</div>
+<div class="brand"><img style="vertical-align:middle;margin-right:9px" src="/img/hall-hammer.png" alt="" width="31" height="31">Thor's Hall</div>
 <h1>Private GSC Dashboard</h1>
 <p class="sub">Sign in to view private Search Console performance.</p>
 ${notice}
@@ -55,6 +56,7 @@ function dashboardPage() {
 <html lang="en">
 <head>
 <meta charset="utf-8">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive">
 <title>Thor's Hall — Search Console</title>
@@ -80,7 +82,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;ma
 <body>
 <div class="wrap" id="app">
 <header>
-<div class="brand"><div class="mark">ᚦ</div><div><h1>Search Console Dashboard</h1><p>Private Thor's Hall performance report</p></div></div>
+<div class="brand"><div class="mark"><img src="/img/hall-hammer.png" alt="" width="31" height="31"></div><div><h1>Search Console Dashboard</h1><p>Private Thor's Hall performance report</p></div></div>
 <div class="actions"><button class="btn" id="refresh">Refresh</button><a class="btn" href="/.netlify/functions/gsc-index-status" target="_blank" rel="noopener">Index status</a><a class="btn" href="/.netlify/functions/gsc-dashboard?logout=1">Log out</a></div>
 </header>
 <div class="status"><strong id="property">Loading property…</strong><span id="generated">Connecting to Google Search Console…</span></div>
@@ -160,7 +162,7 @@ async function load() {
     applyDelta("clicksDelta",data.change.clicks,"clicks"); applyDelta("impressionsDelta",data.change.impressions,"impressions"); applyDelta("ctrDelta",data.change.ctr,"ctr"); applyDelta("positionDelta",data.change.position,"position");
     drawChart(data.daily || []);
     const sitemaps=data.sitemaps||[]; $("sitemapSummary").textContent=sitemaps.length+" detected";
-    $("sitemaps").innerHTML=sitemaps.length?sitemaps.map(s=>{const content=(s.contents||[])[0]||{};return '<div class="sitemap-item"><strong>'+esc(s.path)+'</strong><div class="sitemap-row"><span>Submitted: '+esc(content.submitted??"—")+'</span><span>Indexed: '+esc(content.indexed??"—")+'</span></div><div class="sitemap-row"><span>Warnings: '+num(s.warnings)+'</span><span class="'+(!s.errors?"ok":"")+'">Errors: '+num(s.errors)+'</span></div></div>'}).join(""):'<div class="empty">No sitemap returned.</div>';
+    $("sitemaps").innerHTML=sitemaps.length?sitemaps.map(s=>{const content=(s.contents||[])[0]||{};return '<div class="sitemap-item"><strong>'+esc(s.path)+'</strong><div class="sitemap-row"><span>Submitted: '+esc(content.submitted??"—")+'</span><a href="/.netlify/functions/gsc-index-status" target="_blank" rel="noopener">Check index status</a></div><div class="sitemap-row"><span>Warnings: '+num(s.warnings)+'</span><span class="'+(!s.errors?"ok":"")+'">Errors: '+num(s.errors)+'</span></div></div>'}).join(""):'<div class="empty">No sitemap returned.</div>';
     const pages=data.topPages||[]; $("pages").innerHTML=pages.length?pages.slice(0,30).map(r=>'<tr><td class="page">'+esc(r.page.replace("https://thorshall.gg","")||"/")+'</td><td class="num">'+num(r.clicks)+'</td><td class="num">'+num(r.impressions)+'</td><td class="num">'+pct(r.ctr)+'</td><td class="num position">'+pos(r.position)+'</td></tr>').join(""):'<tr><td class="empty" colspan="5">No page data yet.</td></tr>';
     const queries=data.topQueries||[]; $("queries").innerHTML=queries.length?queries.slice(0,30).map(r=>'<tr><td class="page">'+esc(r.query)+'</td><td class="num">'+num(r.clicks)+'</td><td class="num">'+num(r.impressions)+'</td><td class="num position">'+pos(r.position)+'</td></tr>').join(""):'<tr><td class="empty" colspan="4">Google has not returned query rows yet.</td></tr>';
   } catch (error) {

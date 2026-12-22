@@ -35,7 +35,7 @@ function fixture() {
   const handle = P.createHandler(options);
   return { handle, options, huntStore, predictions, get opens() { return opens; }, setConfigured: value => { configured = value; }, setClock: value => { clock = new Date(value); },
     update(fn) { const next = clone(huntStore.records.get("hunt-manager")); fn(next); huntStore.records.set("hunt-manager", next); },
-    user(login = "viewerone", id) { const user = { id: id || String(nextId++), login, displayName: login }, cookie = "test-session=" + crypto.randomUUID(); identities.set(cookie, user); return cookie; },
+    user(login = "viewerone", id) { const user = { id: id || String(nextId++), login, displayName: login }, cookie = "test-session=" + crypto.randomUUID(); identities.set(cookie, user); predictions.records.set('member-' + user.id, { schema: 1, viewerId: user.id, name: 'SelfReported', id: 'private_ID' }); return cookie; },
     sameUser(cookie, login) { const user = clone(identities.get(cookie)); if (login) { user.login = login; user.displayName = login; } const other = "test-session=" + crypto.randomUUID(); identities.set(other, user); return other; },
     revoke(cookie) { identities.delete(cookie); }, identity(cookie) { return identities.get(cookie); }
   };
@@ -519,8 +519,54 @@ test("the real OAuth session helper supplies prediction identity and storage fai
   const f = fixture(), handle = P.createHandler({ ...f.options, authInfoFor: request => Auth.predictionAuthInfo(request, options) });
   const guest = payload(await handle(event())); assert.equal(guest.viewer, null); assert.equal(guest.authConfigured, true);
   const signedIn = payload(await handle(event("GET", { cookie: sessionCookie }))); assert.equal(signedIn.viewer.id, "98765");
+  const unlinked = await handle(event("POST", { cookie: sessionCookie, body: guess() }));
+  assert.equal(unlinked.statusCode, 422); assert.equal(payload(unlinked).needsProfile, true);
+  f.predictions.records.set("member-98765", { schema: 1, viewerId: "98765", name: "privateProfile", id: "" });
   const saved = await handle(event("POST", { cookie: sessionCookie, body: guess() })); assert.equal(saved.statusCode, 201); assert.equal(payload(saved).mine.username, "verifiedviewer");
   const unavailable = P.createHandler({ ...f.options, authInfoFor: request => Auth.predictionAuthInfo(request, { ...options, connectStore: () => { throw new Error("auth store unavailable"); } }) });
   assert.equal((await unavailable(event("POST", { cookie: sessionCookie, body: guess() }))).statusCode, 503);
   assert.equal(f.predictions.writes, 2);
+});
+
+test("profile is Twitch-bound, opt-in, and only visible to its owner and the hunt admin", async () => {
+  const profiles = require("../netlify/lib/hall-profile");
+  const f = fixture(), cookie = f.user("participant"), other = f.user("another");
+  const viewerId = f.identity(cookie).id;
+  f.predictions.records.delete("member-" + viewerId);
+  const handle = profiles.createHandler(f.options);
+  function req(session, body, query = {}, headers = {}) {
+    const e = event(body ? "POST" : "GET", { cookie: session, body, headers: { "x-thorshall-request": "hall-profile", ...headers } });
+    e.queryStringParameters = query; e.rawUrl = "https://thorshall.gg/.netlify/functions/hall-profile";
+    return e;
+  }
+  const data = {viewerId, rainbetName:"  Árni-10 ", rainbetId:"AB_1234"};
+  assert.equal((await handle(req(null))).statusCode,401);
+  assert.equal((await handle(req(cookie,data,{}, {origin:"https://other.example"}))).statusCode,403);
+  assert.equal((await handle(req(other,data))).statusCode,409);
+  assert.equal((await handle(req(cookie,{...data,admin:true}))).statusCode,400);
+  for (const invalid of ["", "https://invalid", "---", "<b>", "a".repeat(65)]) {
+    assert.equal((await handle(req(cookie,{...data,rainbetName:invalid}))).statusCode,400);
+  }
+  assert.equal(payload(await handle(req(cookie))).rainbetName,"");
+  assert.equal((await submit(f,cookie)).statusCode,422);
+  assert.equal((await handle(req(cookie,data))).statusCode,200);
+  const mine = await handle(req(cookie));
+  assert.equal(payload(mine).rainbetName,"Árni-10");
+  assert.match(mine.headers["Cache-Control"],/no-store/);
+  assert.doesNotMatch((await handle(req(other))).body,/Árni|AB_1234/);
+  const accepted = await submit(f,cookie);
+  assert.equal(accepted.statusCode,201);
+  assert.doesNotMatch(accepted.body,/Árni|AB_1234|rainbet/i);
+  assert.equal((await handle(req(cookie,{viewerId,rainbetName:"later"}))).statusCode,200);
+  assert.equal(payload(await handle(req(cookie))).rainbetId,"");
+  assert.doesNotMatch((await f.handle(event())).body,/Árni|AB_1234|rainbet/i);
+  const adminReq = req(cookie, null, {hunt:"hunt-a"});
+  assert.equal((await handle(adminReq)).statusCode,403);
+  const ownerHandle = profiles.createHandler({...f.options, isOwner:()=>true});
+  const roster = await ownerHandle(adminReq);
+  assert.equal(roster.statusCode,200);
+  assert.deepEqual(payload(roster).entries,[{username:"participant",amountMinor:12345,rainbetName:"Árni-10",rainbetId:"AB_1234"}]);
+  assert.doesNotMatch(roster.body,/identityHash|viewerId|ipHash|requestId|streamToken/);
+  f.update(record=>{record.state.hunts[0].status="complete";});
+  assert.doesNotMatch((await f.handle(event())).body,/Árni|AB_1234|rainbet/i);
 });

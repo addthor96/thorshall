@@ -1,0 +1,23 @@
+#hall-profile {
+  color-scheme:dark; box-sizing:border-box; padding:0; margin:auto; width:min(440px,calc(100% - 28px));
+  max-height:calc(100dvh - 28px); overflow:auto; background:linear-gradient(135deg,#21201d,#11151c 52%);
+  border:1px solid #645238; border-radius:16px; color:#fcf8ed; text-align:left;
+  font:400 15px/1.5 "Segoe UI",Arial,sans-serif; box-shadow:0 25px 75px #0009;
+}
+#hall-profile::backdrop {background:#06080cbe;backdrop-filter:blur(5px)}
+#hall-profile * {box-sizing:border-box}
+#hall-profile form {display:block;background:none;border:0;padding:clamp(18px,5vw,30px);margin:0}
+#hall-profile small {font-size:13px;color:#f2ce8f;overflow-wrap:anywhere}
+#hall-profile h2 {font:bold 28px/1.25 Georgia,serif;color:#fff3dd;letter-spacing:0;text-transform:none;margin:5px 0}
+#hall-profile p {color:#c3c8d1;letter-spacing:0;font:inherit;font-size:14px;margin:10px 0}
+#hall-profile label {display:block;margin:17px 0;font:600 14px/1.4 "Segoe UI",Arial,sans-serif;color:#f4efe5}
+#hall-profile label span {color:#b9bfc9;font-weight:400}
+#hall-profile input {display:block;background:#0a0e14;color:#fff;border:1px solid #474a51;padding:10px 12px;width:100%;margin-top:6px;font:400 16px/1.4 "Segoe UI",Arial,sans-serif;border-radius:8px}
+#hall-profile :focus-visible {outline:2px solid #f3c77c;outline-offset:3px}
+#hall-profile .hp-status {color:#f8cc88;font-size:14px}
+#hall-profile .hp-actions {display:flex;flex-wrap:wrap-reverse;align-items:center;justify-content:flex-end;gap:12px;margin-top:22px}
+#hall-profile button {padding:11px 16px;border-radius:8px;border:1px solid #474a51;background:#1b2027;font:600 14px/1.4 "Segoe UI",Arial,sans-serif;color:#fff;cursor:pointer}
+#hall-profile button[type=submit] {background:linear-gradient(#ffdc99,#eab569);color:#211803;border-color:#f6ca80}
+#hall-profile button[hidden] {display:none}
+#hall-profile button:disabled {opacity:.5;cursor:default}
+#hall-profile button:hover:not(:disabled) {filter:brightness(1.1)}

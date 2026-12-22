@@ -77,7 +77,22 @@ const paths={
 };
 function icon(name){return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name==='casino'?2.2:1.7}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`}
 // Shared T1–T5 brand, embedded so offline copies make no external requests.
-const brand=`<span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="30" stroke="#9f5c1c" stroke-width="2"/><path d="M18 18l10 7 4-13 4 13 10-7-5 14v18l-9 6-9-6V32l-5-14Z" stroke="#e19a38" stroke-width="3" stroke-linejoin="round"/><path d="M23 32h18M27 37l5 6 5-6" stroke="#ffb64f" stroke-width="3" stroke-linecap="round"/></svg></span>THOR'S HALL`;
+// The report's image policy requires an inline mark.
+const brand=`<span class="logo-mark" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 128 128" fill="none" stroke="#f6b736" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M49 68 52 30l-5-12L64 2l17 16-5 12 3 38z" fill="#130f0e" stroke-width="3"/>
+    <path d="m64 8 10 10-10 11-10-11z" fill="#db840f" stroke-width="2"/>
+    <path d="m54 18 10-10v10h10l-10 11V18z" fill="#fff0a7" stroke="none"/>
+    <path d="m53 39 21-6M52 51l23-7M51 62l25-7" stroke-width="6" stroke="#b36612"/>
+    <path d="m53 37 21-6M52 49l23-7M51 60l25-7M51 27h26" stroke="#ffda6b" stroke-width="3"/>
+    <path d="M2 98 14 67l24 7h10l5-11h22l5 11h10l24-7 12 31-8 10-18-2-18 4-18 14-18-14-18-4-18 2z" fill="#140f0e" stroke-width="4"/>
+    <path d="m5 97 10-27 27 7 7-1m30 0 7 1 27-7 10 27M12 106q30-6 52 15 22-21 52-15" stroke="#ffde83" stroke-width="2.5"/>
+    <path d="m28 77-16 12h10l-10 14 19-18H21zm72 0 16 12h-10l10 14-19-18h10z" fill="#ffca49" stroke-width="1"/>
+    <path d="m64 69 21 21-21 22-21-22z" stroke="#130b03" stroke-width="11"/>
+    <path d="m64 69 21 21-21 22-21-22z" stroke="#eda622" stroke-width="6"/>
+    <path d="m64 79-16 17H31l11-13h7l23 22m-8-4 16-18h7l11 13H80L56 75" stroke="#110c06" stroke-width="9"/>
+    <path d="m64 79-16 17H31l11-13h7l23 22m-8-4 16-18h7l11 13H80L56 75" stroke="#fbd26b" stroke-width="4.5"/>
+    <path d="m47 86 17-17 9 9M54 102l10 10 12-12" stroke="#ffc544" stroke-width="5"/>
+  </svg></span>THOR'S HALL`;
 const ridge=`<svg class="ridge" aria-hidden="true" viewBox="0 0 246 165" fill="none" stroke="currentColor" stroke-width="1">
 <circle cx="164" cy="79" r="45" opacity=".27"/><circle cx="164" cy="79" r="53" stroke-dasharray="1 6" opacity=".47"/>
 <path d="M1 163 57 129 70 133 110 91 122 98 168 43 201 82 211 75 246 114 M12 165 67 139 77 142 110 91 111 130 168 43 140 123 188 98 168 43 212 120 246 96 M67 165 135 124 119 119 168 43 149 116 188 98 246 141M82 163 160 126 181 136 211 116 246 132" opacity=".5"/>

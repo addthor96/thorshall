@@ -7,6 +7,8 @@ const COOKIE_NAME = "th_stats_session";
 const SMT_COOKIE = "__Host-smt_session";
 const GSC_COOKIE = "th_gsc_session";
 const SESSION_SECONDS = 60 * 60 * 8;
+const TWITCH_GRANT_SECONDS = 15 * 60;
+const TWITCH_OWNER_LOGIN = "4ddthor";
 const CREATOR_ACCESS = new Set(["manuel", "piyush", "radhika", "arshan", "mithra", "ayush", ...Object.keys(partners)]);
 const VALID_ACCESS = new Set(["admin", ...CREATOR_ACCESS]);
 
@@ -47,6 +49,43 @@ function sessionCookie(access) {
   return `${COOKIE_NAME}=${encodeURIComponent(createSession(access))}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`;
 }
 
+// A Twitch grant is valid only with the exact browser session used to open
+// Admin. Changing the configured owner or the Twitch session invalidates it.
+function twitchOwnerId() {
+  const id = process.env.TWITCH_ADMIN_USER_ID;
+  return typeof id === "string" && /^[1-9]\d{0,19}$/.test(id) && isConfigured("admin") ? id : "";
+}
+
+// Only pass the server-verified Twitch profile here. A display name or a
+// matching login on its own never determines ownership.
+function isTwitchOwner(viewer) {
+  const id = twitchOwnerId();
+  return Boolean(id && viewer?.id === id && viewer.login === TWITCH_OWNER_LOGIN);
+}
+
+function twitchBinding(event) {
+  const owner = twitchOwnerId();
+  if (!owner) return "";
+  const header = event?.headers?.cookie || event?.headers?.Cookie || "";
+  const name = "thorshall_twitch_session";
+  const matches = header.split(";").filter(item => item.split("=")[0].trim() === name);
+  const supplied = readCookie(header, name);
+  if (matches.length !== 1 || !/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/.test(supplied)) return "";
+  // Version the binding so older, ID-only grants cannot survive this change.
+  return sign("twitch-owner-v2:" + owner + ":" + TWITCH_OWNER_LOGIN + ":" + supplied);
+}
+
+// Only the owner bridge calls this, after a fresh server-to-server Twitch check.
+function twitchAdminCookie(event, verifiedViewer, expiresAt) {
+  if (!isTwitchOwner(verifiedViewer)) return "";
+  const binding = twitchBinding(event);
+  const now = Math.floor(Date.now() / 1000);
+  const exp = Math.min(now + TWITCH_GRANT_SECONDS, Math.floor(expiresAt / 1000));
+  if (!binding || !Number.isSafeInteger(exp) || exp <= now) return "";
+  const payload = Buffer.from(JSON.stringify({ access: "admin", exp, twitch: binding })).toString("base64url");
+  return `${COOKIE_NAME}=${payload}.${sign(payload)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${exp - now}`;
+}
+
 function expiredCookie(name) {
   return `${name}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
 }
@@ -80,21 +119,33 @@ function authenticate(supplied, requestedAccess) {
   return "";
 }
 
-function sessionAccess(event) {
-  if (secret().length < 32) return "";
+function validatedSession(event) {
+  if (secret().length < 32) return null;
   const token = readCookie(event?.headers?.cookie || event?.headers?.Cookie, COOKIE_NAME);
   const parts = String(token).split(".");
-  if (parts.length !== 2) return "";
+  if (parts.length !== 2) return null;
   const [payload, signature] = parts;
-  if (!payload || !signature || !safeEqual(sign(payload), signature)) return "";
+  if (!payload || !signature || !safeEqual(sign(payload), signature)) return null;
   try {
     const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     const access = String(decoded.access || "").toLowerCase();
-    if (!VALID_ACCESS.has(access) || !Number.isFinite(decoded.exp) || decoded.exp <= Math.floor(Date.now() / 1000)) return "";
-    return access;
+    if (!VALID_ACCESS.has(access) || !Number.isFinite(decoded.exp) || decoded.exp <= Math.floor(Date.now() / 1000)) return null;
+    if (Object.hasOwn(decoded, "twitch")) {
+      const binding = twitchBinding(event);
+      if (!binding || access !== "admin" || typeof decoded.twitch !== "string" || !safeEqual(decoded.twitch, binding)) return null;
+    }
+    return decoded;
   } catch {
-    return "";
+    return null;
   }
+}
+
+function sessionAccess(event) {
+  return String(validatedSession(event)?.access || "").toLowerCase();
+}
+
+function isTwitchGrant(event) {
+  return Boolean(validatedSession(event)?.twitch);
 }
 
 function isAuthorized(event, requiredAccess = "admin") {
@@ -127,6 +178,10 @@ module.exports = {
   GSC_COOKIE,
   SESSION_SECONDS,
   sessionCookie,
+  twitchOwnerId,
+  isTwitchOwner,
+  twitchAdminCookie,
+  isTwitchGrant,
   expiredCookie,
   readCookie,
   adminPassword,

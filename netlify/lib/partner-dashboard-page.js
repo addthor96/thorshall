@@ -66,7 +66,7 @@ function renderDashboard(partner, options = {}) {
   <meta name="robots" content="noindex,nofollow,noarchive">
   <meta name="theme-color" content="#0a0908">
   <title>${label} Partner Dashboard | Thor's Hall</title>
-  <link rel="icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
   <link rel="stylesheet" href="/assets/partner-dashboard.css">
   <script src="/assets/partner-dashboard.js" defer></script>
 </head>
@@ -75,7 +75,7 @@ function renderDashboard(partner, options = {}) {
   <header class="site-header">
     <div class="shell header-inner">
       <a class="brand" href="/" aria-label="Thor's Hall home">
-        <svg class="brand-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="32" r="30" stroke="currentColor" stroke-width="1.5"/><path d="M18 18l10 7 4-13 4 13 10-7-5 14v18l-9 6-9-6V32l-5-14Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M23 32h18M27 37l5 6 5-6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+        <img class="brand-mark" src="/img/hall-hammer.png" alt="" width="43" height="43">
         <span>THOR'S HALL<small>PARTNER PORTAL</small></span>
       </a>
       <nav class="header-nav" aria-label="Dashboard navigation">

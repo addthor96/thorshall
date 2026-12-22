@@ -7,7 +7,7 @@
   const API = "/.netlify/functions/giveaways";
   const EXPIRED = "thorshall:admin-session-expired";
   const amount = $("giveaway-amount"), submit = $("giveaway-submit"), retry = $("giveaway-retry");
-  const total = $("giveaway-total"), count = $("giveaway-count"), history = $("giveaway-history");
+  const total = $("giveaway-total"), tips = $("giveaway-tips"), history = $("giveaway-history");
   const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
   const money = minor => "$" + whole.format(BigInt(minor) / 100n) + "." + (BigInt(minor) % 100n).toString().padStart(2, "0");
   let saved = null, pending = null, busy = false, locked = false, leaving = false, loadFailed = false, generation = 0;
@@ -23,6 +23,7 @@
 
   function controls() {
     const unavailable = !saved || busy || locked || leaving || Boolean(pending);
+    tips.disabled = unavailable;
     amount.disabled = unavailable;
     submit.disabled = unavailable;
     submit.textContent = busy && pending?.method === "POST" ? "Recording…" : "Record giveaway";
@@ -39,7 +40,7 @@
     controllers.clear();
     saved = null; pending = null; busy = false; loadFailed = false;
     amount.value = "";
-    total.textContent = "—"; count.textContent = "—";
+    total.textContent = "—"; tips.value = "";
     history.replaceChildren(); undoButtons.length = 0;
     $("giveaway-empty").hidden = true;
     $("giveaway-error").hidden = true;
@@ -96,7 +97,6 @@
     saved = validate(data);
     loadFailed = false;
     total.textContent = money(data.totalMinor);
-    count.textContent = data.count + " recorded " + (data.count === 1 ? "giveaway" : "giveaways");
     history.replaceChildren(); undoButtons.length = 0;
     $("giveaway-empty").hidden = data.entries.length !== 0;
     for (const entry of data.entries) {
@@ -124,10 +124,10 @@
     try {
       const data = validate(await request("GET"));
       if (sequence !== generation || locked || leaving) return;
-      render(data); message("All giveaway records saved.");
+      render(data); message("New completed tips are added on paste.");
     } catch {
       if (sequence !== generation || locked || leaving) return;
-      saved = null; loadFailed = true; total.textContent = "—"; count.textContent = "—"; history.replaceChildren(); undoButtons.length = 0; $("giveaway-empty").hidden = true;
+      saved = null; loadFailed = true; total.textContent = "—"; history.replaceChildren(); undoButtons.length = 0; $("giveaway-empty").hidden = true;
       message("Giveaway total unavailable. Try again before recording an amount.", true);
     } finally { if (sequence === generation && !locked && !leaving) { busy = false; controls(); } }
   }
@@ -135,25 +135,65 @@
   async function savePending() {
     if (!pending || busy || locked || leaving || !saved) return;
     const operation = pending, sequence = generation;
-    busy = true; controls(); message(operation.method === "POST" ? "Recording giveaway…" : "Undoing giveaway…");
+    const isBatch = Array.isArray(operation.body.tips);
+    busy = true; controls(); message(isBatch ? "Updating total…" : operation.method === "POST" ? "Recording giveaway…" : "Undoing giveaway…");
     try {
       const data = validate(await request(operation.method, operation.body));
       if (sequence !== generation || locked || leaving) return;
       pending = null; busy = false;
-      if (operation.method === "POST") amount.value = "";
-      render(data); message(operation.method === "POST" ? "Giveaway recorded. Total updated." : "Giveaway undone. Total updated.");
+      if (operation.method === "POST" && !isBatch) amount.value = "";
+      render(data);
+      if (isBatch) {
+        message(data.duplicate ? "Already counted. Total unchanged." : "Total updated.");
+        tips.focus();
+        return;
+      }
+      message(operation.method === "POST" ? "Giveaway recorded. Total updated." : "Giveaway undone. Total updated.");
       if (operation.method === "POST") amount.focus();
     } catch (error) {
       if (sequence !== generation || locked || leaving) return;
       busy = false;
       if (error.status && error.status >= 400 && error.status < 500) {
         pending = null;
-        if (error.status === 409) { saved = null; loadFailed = true; total.textContent = "—"; count.textContent = "—"; history.replaceChildren(); undoButtons.length = 0; $("giveaway-empty").hidden = true; message("The giveaway history changed. Reload it before trying again.", true); }
+        if (error.status === 409 && !isBatch) { saved = null; loadFailed = true; total.textContent = "—"; history.replaceChildren(); undoButtons.length = 0; $("giveaway-empty").hidden = true; message("The giveaway history changed. Reload it before trying again.", true); }
         else message(error.message || "Check the amount and try again.", true);
       } else message("The save was not confirmed. Retry the same save to check it safely.", true);
       controls();
     }
   }
+
+  async function importTips(text) {
+    if (!text.trim() || !saved || pending || busy || locked || leaving) return;
+    const sequence = generation;
+    busy = true; controls(); message("Checking tips…");
+    let batch;
+    try {
+      if (!globalThis.RainbetTips) throw new Error("Reload the page to enable tip imports.");
+      batch = await globalThis.RainbetTips.batch(text);
+    } catch (error) {
+      if (sequence === generation && !locked && !leaving) message(error.message || "Could not read these tips.", true);
+    } finally {
+      if (sequence === generation) { busy = false; controls(); }
+    }
+    if (!batch || sequence !== generation || locked || leaving) return;
+    if (!batch.length) { message("No completed outgoing tips found."); return; }
+    pending = { method: "POST", body: { tips: batch } };
+    return savePending();
+  }
+
+  // Only read an explicit paste in this field. Never send the pasted history to the server.
+  tips.addEventListener("paste", event => {
+    if (!event.clipboardData) return;
+    event.preventDefault();
+    tips.value = "";
+    return importTips(event.clipboardData.getData("text/plain"));
+  });
+  tips.addEventListener("input", event => {
+    const text = tips.value;
+    tips.value = "";
+    if (event.inputType === "insertFromPaste") return importTips(text);
+    message("Paste the transaction history here.");
+  });
 
   function undo(entryId) {
     if (!saved || pending || busy || locked || leaving) return;

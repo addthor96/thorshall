@@ -2,7 +2,9 @@
 
 const { sessionAccess } = require("./stats-auth");
 const { GiveawayError, readLedger, responseLedger, validateInput, writeEntry } = require("./giveaway-store");
-const MAX_BODY_BYTES = 32 * 1024;
+// The streaming adapter uses this outer bound before parsing the envelope.
+const MAX_BODY_BYTES = 128 * 1024;
+const MAX_SINGLE_BYTES = 32 * 1024;
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8", "Cache-Control": "private, no-store, max-age=0",
   "CDN-Cache-Control": "no-store", "Netlify-CDN-Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
@@ -20,8 +22,18 @@ function parseBody(event) {
   if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(header(event, "content-type"))) throw new GiveawayError(415, "Use JSON for giveaway updates.");
   if (typeof event.body !== "string" || event.body.length > MAX_BODY_BYTES * 2) throw new GiveawayError(413, "Giveaway update is too large.");
   const body = event.isBase64Encoded ? Buffer.from(event.body, "base64").toString("utf8") : event.body;
-  if (Buffer.byteLength(body) > MAX_BODY_BYTES) throw new GiveawayError(413, "Giveaway update is too large.");
-  try { return JSON.parse(body); } catch { throw new GiveawayError(400, "Invalid giveaway request."); }
+  const bytes = Buffer.byteLength(body);
+  if (bytes > MAX_BODY_BYTES) throw new GiveawayError(413, "Giveaway update is too large.");
+  let payload;
+  try { payload = JSON.parse(body); }
+  catch {
+    if (bytes > MAX_SINGLE_BYTES) throw new GiveawayError(413, "Giveaway update is too large.");
+    throw new GiveawayError(400, "Invalid giveaway request.");
+  }
+  if (bytes > MAX_SINGLE_BYTES && !(event.httpMethod === "POST" && Array.isArray(payload?.tips) && Object.keys(payload).length === 1)) {
+    throw new GiveawayError(413, "Giveaway update is too large.");
+  }
+  return payload;
 }
 function requireSameOrigin(event) {
   try {
