@@ -68,9 +68,10 @@ function footer(page) {
   const socials = social.map(([name,url])=>'<a href="'+url+'" target="_blank" rel="noopener noreferrer" aria-label="'+name+'" title="'+name+'">'+svg(name)+'</a>').join('');
   return '<footer id="th-foot"><div class="th-foot-in"><div class="th-foot-top">'+
     '<nav aria-label="'+lang('Socials','Samfélagsmiðlar')+'" id="th-social">'+socials+'</nav>'+
-    '<div class="th-notices"><div class="th-support"><span class="th-age">18+</span>'+
+    '<div class="th-notices"><div class="th-support"><span class="th-responsible">'+
+      lang('Gamble Responsibly','Spilaðu á ábyrgan hátt')+' <span class="th-age">+18</span></span> '+
       '<a href="https://www.gamblingtherapy.org/" target="_blank" rel="noopener noreferrer">'+
-      lang('Support at Gambling Therapy','Aðstoð hjá Gambling Therapy')+
+      lang('support available at Gambling Therapy','aðstoð í boði hjá Gambling Therapy')+
       '<svg width="14" height="14" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h7v7M21 3 10 14M10 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5"/></svg></a></div>'+
       '<a href="/affiliate-disclosure">'+
       lang('Affiliate disclosure','Um samstarfstengla')+'</a></div></div></div></footer>';

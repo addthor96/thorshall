@@ -9,6 +9,8 @@ const {standings, renderRewards, renderStandings} = require('../netlify/lib/hall
 const read = name => fs.readFileSync(path.join(__dirname,'..',name), 'utf8');
 test('hunt and vault artwork load by default, while the old art and shoreline trial are opt-in',()=>{
   const styles=read('assets/hall-preview.css');
+  assert.doesNotMatch(styles,/#hunt-view\s*>\s*h1|--archive-height|\.viewer-shell/);
+  assert.match(read('hunt-view.js'),/<h1 class="sr-only">Hunt archive<\/h1>/);
   for(const [page, selector, art] of [
     ['leaderboard.html','#hall-ranking','hall-vault.jpg'],
     ['bonus-hunt.html','.hunt-gallery-page','hall-journey.jpg']
@@ -214,9 +216,12 @@ test('minimal navigation and footer stay consistent on every public page',()=>{
     const foot=s.split('id="th-foot"')[1].split('</footer>')[0];
     assert.equal(foot.match(/<a href=/g)?.length,5);
     assert.equal(foot.split('https://www.gamblingtherapy.org/').length,2);
-    assert.match(foot,/18\+<\/span><a href="https:\/\/www\.gamblingtherapy\.org\/" target="_blank" rel="noopener noreferrer"/);
+    assert.match(foot,/<a href="https:\/\/www\.gamblingtherapy\.org\/" target="_blank" rel="noopener noreferrer"/);
     assert.ok(!s.split('<!--hall:footer-->')[0].includes('www.gamblingtherapy.org/'));
-    assert.match(foot,/18\+/);
+    assert.equal(foot.match(/class="th-age"/g)?.length,1);
+    const notice=foot.split('class="th-support">')[1].split('</div>')[0].replace(/<[^>]+>/g,'');
+    assert.equal(notice,page==='is' ? 'Spilaðu á ábyrgan hátt +18 aðstoð í boði hjá Gambling Therapy'
+      : 'Gamble Responsibly +18 support available at Gambling Therapy');
     assert.match(foot,/href="\/affiliate-disclosure"/);
     assert.doesNotMatch(foot,/commission|\/privacy|\/about|\/info/i);
   }
