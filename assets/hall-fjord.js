@@ -10,11 +10,11 @@ const desktop = {
      [425,1849,1910],[449,1854,1904],[480,1872,1882]]
   ],
   water:[0,585,1180,192],
-  shore:[[0,599],[760,586],[809,589],[814,631],[854,649],[960,670],[1178,693],[1134,777],[0,777]],
+  shore:[[0,599],[760,586],[928,585],[900,615],[854,649],[960,670],[1178,693],[1134,777],[0,777]],
   // Short spans along the foot of each ledge: left x/y, right x/y.
   ledges:[[858,652,921,655],[930,667,996,671],[986,671,1058,673],
           [1059,680,1128,684],[1122,684,1185,685]],
-  reflections:[853,1036,1123]
+  reflections:[[853,648],[1036,675],[1123,688]]
 };
 const portrait = {
   width:1086, height:1448,
@@ -25,11 +25,11 @@ const portrait = {
     [[505,984,1029],[565,982,1029],[605,975,1025],[625,970,1013],
      [645,965,1004],[675,981,988]]
   ],
-  water:[0,740,1086,400],
-  shore:[[0,747],[345,740],[298,793],[473,826],[453,861],[650,890],[1086,941],[1086,1140],[0,1140]],
+  water:[0,740,1086,330],
+  shore:[[0,747],[345,740],[298,793],[473,826],[453,861],[650,890],[1086,941],[1086,1070],[0,1070]],
   ledges:[[503,861,601,872],[591,871,677,879],[674,881,741,886],
           [733,889,794,895],[792,898,898,906],[883,905,962,913],[959,917,1085,932]],
-  reflections:[297,415,466,641,903]
+  reflections:[[297,770],[415,820],[466,844],[641,897],[903,935]]
 };
 const { sin, cos, PI, min, max } = Math;
 const clamp = x => min(1, max(0, x));
@@ -150,86 +150,84 @@ function banner(root, photo, outline, index) {
   };
 }
 
-// Feather both sides of each crest. At phone scale a hard, thin edge
-// flickers as it moves between pixels, especially near the far bank.
+// The original broken highlights, painted once in small, local groups.
 function crest(warm) {
-  const brush=surface(144,20);
-  function taper(rgb) {
-    const gradient=brush.createLinearGradient(0,0,144,0);
-    gradient.addColorStop(0,'rgba('+rgb+',0)');
-    gradient.addColorStop(.48,'rgba('+rgb+',1)');
-    gradient.addColorStop(1,'rgba('+rgb+',0)');
-    return gradient;
+  const ctx=surface(144,12);
+  const light=ctx.createLinearGradient(0,0,144,0);
+  const color=warm?'255,206,129':'174,220,248';
+  light.addColorStop(0,'rgba('+color+',0)');
+  light.addColorStop(.52,'rgba('+color+',.96)');
+  light.addColorStop(1,'rgba('+color+',0)');
+  ctx.fillStyle=light;
+  for(let x=0;x<144;x++) {
+    const y=5+1.5*sin(x*.051)+noise(x*.08,5)*1.8;
+    ctx.globalAlpha=.76+noise(x*.24,2)*.48;
+    ctx.fillRect(x,y,1,2.1);
+    ctx.globalAlpha=.29;
+    ctx.fillRect(x,y+3,1,1.5);
   }
-  const shadow=taper('0,12,27'), light=taper(warm?'255,209,137':'159,212,242');
-  for (let u=0;u<144;u++) {
-    const v=8+noise(u*.032,11)*3.5;
-    brush.fillStyle=shadow;
-    brush.globalAlpha=.62;
-    brush.fillRect(u,v+2,1,6);
-    brush.fillStyle=light;
-    brush.globalAlpha=.14;
-    brush.fillRect(u,v-5,1,10);
-    brush.globalAlpha=.24;
-    brush.fillRect(u,v-3,1,6);
-    brush.globalAlpha=.66+noise(u*.08,3)*.56;
-    brush.fillRect(u,v-1.8,1,3.6);
-  }
-  return brush.canvas;
+  return ctx.canvas;
 }
 
-// Build one band of water, including the pieces of any crests that cross
-// the seam. Each successive copy shifts left by exactly one drift distance.
-// Sliding right and up by one band then lands on identical pixels.
-function flowBand(water,layout,brush,dx,dy,duration,span,warm=false) {
-  const [,,w,h]=layout.water, phone=layout===portrait;
-  const anchors=layout.reflections;
-  const left=warm ? anchors[0]-60 : 0;
-  const width=warm ? anchors.at(-1)+60-left : w;
-  const pad=4;
-  const ctx=layer(water,warm?'firelight':'skylight',left-dx-pad,-pad,
-    width+dx+2*pad,h+dy+2*pad);
-  const rows=Math.ceil(ctx.canvas.height/dy);
-  const band=surface(ctx.canvas.width+dx*(rows-1),dy);
-  const length=band.canvas.width;
-  const count=warm ? anchors.length*Math.ceil(dy/17) : Math.ceil((length+2*dx+180)*dy/3200);
-  for (let i=0;i<count;i++) {
-    const u=warm ? anchors[i%anchors.length]-left+pad+(Math.random()-.5)*28
-      : (i+Math.random())/count*(length+2*dx+180)-dx-90;
-    const v=Math.random()*dy;
-    const size=.55+Math.random()*.9;
-    const bw=span*size, bh=(phone?23:14)*(.7+.3*size);
-    band.globalAlpha=(warm ? .61 : phone ? .36 : .29)*(.64+Math.random()*.6);
-    const x=u-bw/2, y=v-bh*.4;
-    band.drawImage(brush,x,y,bw,bh);
-    if (y<0) band.drawImage(brush,x-dx,y+dy,bw,bh);
-    if (y+bh>dy) band.drawImage(brush,x+dx,y-dy,bw,bh);
-  }
-  for (let row=0,offset=0;row<rows;row++,offset-=dx) {
-    ctx.drawImage(band.canvas,offset,row*dy);
-  }
-  return ctx.canvas.animate([
-    {transform:'translate3d(0px,0px,0)'},
-    {transform:'translate3d('+dx+'px,'+(-dy)+'px,0)'}
-  ],{duration,iterations:Infinity,easing:'linear'});
+// Each group lifts and settles around its own anchor. No scrolling texture.
+// All distances are in the original photo's pixels, before scaling to a phone.
+function rippleMotion(canvas,warm) {
+  const duration=9000+Math.random()*5500;
+  const keys=Array.from({length:17},(_,i)=>{
+    const phase=2*PI*(i%16)/16;
+    const lift=cos(phase);
+    const dx=(warm ? .9 : 2.5)*sin(phase);
+    const dy=(warm ? 1.8 : 1.4)*lift;
+    return {
+      transform:'translate3d('+dx+'px,'+dy+'px,0) scaleX('+(1-.025*lift)+')',
+      opacity:.51-.35*lift
+    };
+  });
+  return canvas.animate(keys,{duration,delay:-Math.random()*duration,iterations:Infinity,easing:'linear'});
 }
 
 function waterLayers(root,layout) {
   const water=document.createElement('div');
   if (typeof water.animate!=='function') return [];
-  const [x,y,w,h]=layout.water;
+  const [x,y,w,h]=layout.water, phone=layout===portrait;
   water.className='fjord-ripples';
   const shore=layout.shore.map(([u,v])=>(u-x)+'px '+(v-y)+'px').join(',');
   water.style.cssText='position:absolute;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px;clip-path:polygon('+shore+')';
   root.append(water);
-  // The gold stays under the fires. Two different currents cross it,
-  // breaking up the reflections without fading or reversing the water.
-  const blue=crest(false);
-  return [
-    flowBand(water,layout,crest(true),0,76,16300,32,true),
-    flowBand(water,layout,blue,104,88,14200,126),
-    flowBand(water,layout,blue,184,104,11700,82)
-  ];
+  const blue=crest(false), gold=crest(true), motions=[];
+
+  // Keep the original phone crop, with the cool glints in the open water
+  // on the left and short warm reflections just below the lights.
+  const cols=phone?4:7, rows=4;
+  const cellWidth=(phone?660:w)/cols, cellHeight=(phone?218:h)/rows;
+  for (let row=0;row<rows;row++) {
+    for (let col=0;col<cols;col++) {
+      const cx=(col+.5)*cellWidth, cy=(row+.5)*cellHeight;
+      if (phone && cx>345 && cy<(cx-345)*.28+42) continue;
+      if (!phone && cx>854 && cy<64) continue;
+      const ctx=layer(water,'skylight',cx-128,cy-40,256,80);
+      for (let i=0;i<(phone?9:5);i++) {
+        const u=128+(Math.random()-.5)*112, v=40+(Math.random()-.5)*cellHeight;
+        const depth=.62+(cy+v-40)/h;
+        const width=38+Math.random()*96;
+        ctx.globalAlpha=.46+.24*Math.random();
+        ctx.drawImage(blue,u-width/2,v-6*depth,width,12*depth);
+      }
+      motions.push(rippleMotion(ctx.canvas,false));
+    }
+  }
+  for (const [anchor,start] of layout.reflections) {
+    const top=start-y, count=phone?9:7;
+    const ctx=layer(water,'firelight',anchor-36,top,72,h-top);
+    for (let i=0;i<count;i++) {
+      const u=36+Math.random()*24-12, v=(i+Math.random())/count*(h-top);
+      const width=14+Math.random()*28;
+      ctx.globalAlpha=.68+.25*Math.random();
+      ctx.drawImage(gold,u-width/2,v-6,width,14);
+    }
+    motions.push(rippleMotion(ctx.canvas,true));
+  }
+  return motions;
 }
 
 // A small swell runs diagonally into each rock, breaks, then drains back.

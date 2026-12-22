@@ -224,9 +224,8 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
     },
     getContext(){return {canvas:this,createImageData:makePixels,getImageData:(x,y,w,h)=>makePixels(w,h),
       createRadialGradient:()=>gradient,createLinearGradient:()=>gradient,putImageData(){paints++;},
-      drawImage(tile,x,y){
+      drawImage(){
         if (['fjord-skylight','fjord-firelight'].includes(this.canvas.className)) {
-          (this.canvas.copies??=[]).push({tile,x,y});
           waterDraws.set(this.canvas,(waterDraws.get(this.canvas)||0)+1);
         }
       },clearRect(){},fillRect(){},beginPath(){},closePath(){},lineTo(){},clip(){},translate(){},scale(){}};}
@@ -265,41 +264,27 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
   function checkWater(w,h) {
     const water=root.children.find(n=>n.className==='fjord-ripples');
     assert.match(water.style.cssText,/clip-path:polygon/);
-    assert.deepEqual(water.children.map(sheet=>sheet.className),[
-      'fjord-firelight','fjord-skylight','fjord-skylight'
-    ]);
-    const periods=new Set();
-    for (const sheet of water.children) {
-      const {keys,options}=sheet.motion;
+    const lights=water.children.filter(c=>c.className==='fjord-firelight');
+    const sky=water.children.filter(c=>c.className==='fjord-skylight');
+    assert.equal(lights.length,w===1086?5:3);
+    assert.ok(sky.length>4);
+    for (const patch of water.children) {
+      const {keys,options}=patch.motion;
+      assert.ok(waterDraws.get(patch)>0);
+      assert.ok(patch.width<=256 && patch.height<h,'each ripple is local');
       assert.equal(options.iterations,Infinity);
-      assert.equal(options.easing,'linear');
-      periods.add(options.duration);
-      assert.equal(keys.length,2);
-      assert.ok(keys.every(k=>!('opacity' in k)),'water must not fade or pause between cycles');
-      assert.equal(keys[0].transform,'translate3d(0px,0px,0)');
-      const [,dx,dy]=keys[1].transform.match(/^translate3d\((\d+)px,-(\d+)px,0\)$/).map(Number);
-      if (sheet.className==='fjord-skylight') {
-        assert.ok(dx>0);
-        assert.ok(sheet.width>w+dx);
-      } else assert.equal(dx,0,'fire reflections stay below the shore lights');
-      assert.ok(sheet.height>h+dy);
-      const {copies}=sheet;
-      assert.ok(copies.length>=2);
-      assert.equal(copies[0].tile.height,dy);
-      assert.equal(copies[0].x,0);
-      assert.equal(copies[0].y,0);
-      assert.ok(copies.length*dy>=sheet.height);
-      // At the end of travel, every visible pixel samples the same point
-      // in the same texture as at the start, including the outer edges.
-      for (let i=1;i<copies.length;i++) {
-        const prev=copies[i-1], row=copies[i];
-        assert.equal(row.tile,prev.tile);
-        assert.equal(row.x+dx,prev.x);
-        assert.equal(row.y-dy,prev.y);
-        assert.ok(row.tile.width+row.x>=sheet.width);
+      assert.ok(options.duration>=9000);
+      assert.ok(options.delay<=0 && options.delay>=-options.duration);
+      assert.deepEqual(keys[0],keys.at(-1),'each ripple returns to the same position and light level');
+      for (const frame of keys) {
+        assert.ok(frame.opacity>0 && frame.opacity<1);
+        const parts=frame.transform.match(/^translate3d\(([^,]+)px,([^,]+)px,0\) scaleX\(([^)]+)\)$/);
+        assert.ok(parts);
+        const [,dx,dy,scale]=parts.map(Number);
+        assert.ok(Math.abs(dx)<=2.5 && Math.abs(dy)<=1.8);
+        assert.ok(Math.abs(dx)+Math.abs(scale-1)*patch.width/2<6,'no travelling water texture');
       }
     }
-    assert.equal(periods.size,3);
     return water.children.map(sheet=>sheet.motion);
   }
   const desktop=[...checkWash(5,850,642,1186,700),...checkWater(1180,192)];
@@ -315,7 +300,7 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
   width=375;height=500;position='50% 50%';
   photo.naturalWidth=1086;photo.naturalHeight=1448;resize();events.load();
   assert.ok(desktop.every(wave=>wave.playState==='idle'));
-  const portrait=[...checkWash(7,500,850,1086,955),...checkWater(1086,400)];
+  const portrait=[...checkWash(7,500,850,1086,955),...checkWater(1086,330)];
   assert.ok(Math.abs(parseFloat(root.style.left))<.001);
   assert.equal(frames.size,1);
   step(75);
