@@ -61,4 +61,29 @@
   window.addEventListener('pagehide',pause);
   window.addEventListener('pageshow',e=>{if(e.persisted)refresh();});
   refresh();
+
+  // The fjord and the total already work before the optional effects load.
+  const motion = params.get('motion');
+  if (motion === 'off' || motion === 'mist' || navigator.connection?.saveData) return;
+  const scene = document.querySelector('.th-landscape');
+  if (!scene || !window.matchMedia || !window.IntersectionObserver || !window.ResizeObserver) return;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const enhance = () => {
+    if (document.hidden) return idle();
+    if (reduced.matches) return;
+    import('/assets/hall-fjord.js?v=20261222-breeze')
+      .then(module => module.start(scene, reduced))
+      .catch(() => {}); // The still image and CSS mist remain in place.
+  };
+  function idle() {
+    if (document.hidden) {
+      document.addEventListener('visibilitychange', idle, {once:true});
+    } else if (window.requestIdleCallback) {
+      window.requestIdleCallback(enhance, {timeout:1400});
+    } else {
+      setTimeout(enhance, 120);
+    }
+  }
+  if (document.readyState === 'complete') idle();
+  else window.addEventListener('load', idle, {once:true});
 })();

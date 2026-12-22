@@ -1,0 +1,80 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+const path=require('node:path');
+const read=file=>fs.readFileSync(path.join(__dirname,'..','assets',file),'utf8');
+const animation=read('hall-fjord.js');
+
+test('loading waits for page load and idle time and respects motion preferences',()=>{
+  for(const option of ['default','off','mist','reduced','saver']) {
+    let idle, load, imported=0, mist=false;
+    const main={setAttribute(){mist=true;}};
+    const doc={getElementById:()=>main,querySelector:()=>({}),addEventListener(){}};
+    const win={matchMedia(){},ResizeObserver(){},IntersectionObserver(){},
+      addEventListener(key,cb){if(key==='load')load=cb;},requestIdleCallback(cb){idle=cb;}};
+    vm.runInNewContext(read('hall-home.js').replace(/import\([^)]+\)/,'loadAnimation()'),{
+      document:doc,window:win,URLSearchParams,location:{search:'?motion='+option,hash:''},
+      navigator:{connection:{saveData:option==='saver'}},matchMedia:()=>({matches:option==='reduced'}),
+      AbortController,setTimeout(){},clearTimeout(){},fetch:()=>new Promise(()=>{}),
+      loadAnimation:()=>{imported++;return new Promise(()=>{});}
+    });
+    assert.equal(mist,option!=='off');
+    assert.equal(idle,undefined);
+    load?.();
+    assert.equal(imported,0);
+    idle?.();
+    assert.equal(imported,option==='default'?1:0);
+  }
+});
+
+test('the seven local effects realign on portrait switch, pause offscreen and resume once',()=>{
+  const events={}, frames=new Map();
+  let serial=0, view, resize, width=1440, height=648, position='64% 27%', paints=0;
+  const target={addEventListener(key,fn){events[key]=fn;},removeEventListener(key){delete events[key];}};
+  const photo={...target,naturalWidth:2023,naturalHeight:777,getBoundingClientRect:()=>({width,height})};
+  const scene={querySelector:s=>s==='picture img'?photo:scene.root,append:child=>{scene.root=child;}};
+  const gradient={addColorStop(){}};
+  const makePixels=(w,h)=>({data:new Uint8ClampedArray(w*h*4)});
+  const doc={...target,createElement:()=>({
+    style:{},children:[],append(child){this.children.push(child);},replaceChildren(){this.children=[];},
+    getContext(){return {canvas:this,createImageData:makePixels,getImageData:(x,y,w,h)=>makePixels(w,h),
+      createRadialGradient:()=>gradient,createLinearGradient:()=>gradient,putImageData(){paints++;},
+      drawImage(){},clearRect(){},fillRect(){},beginPath(){},closePath(){},lineTo(){},clip(){},translate(){},scale(){}};}
+  })};
+  const start=vm.runInNewContext(animation.replace('export function start','function start')+'\nstart;',{
+    document:doc,getComputedStyle:()=>({objectPosition:position}),performance:{now:()=>0},
+    IntersectionObserver:class{constructor(cb){view=cb;} observe(){}},
+    ResizeObserver:class{constructor(cb){resize=cb;} observe(){}},
+    requestAnimationFrame:fn=>{frames.set(++serial,fn);return serial;},cancelAnimationFrame:id=>frames.delete(id)
+  });
+  const step=t=>{const [id,cb]=frames.entries().next().value;frames.delete(id);cb(t);};
+  const reduced={...target,matches:false};
+  start(scene,reduced);
+  assert.equal(frames.size,0);
+  view([{isIntersecting:true}]);
+  const root=scene.root;
+  assert.equal(root.children.length,7);
+  assert.equal(root.children.filter(n=>n.className==='fjord-flame').length,4);
+  assert.equal(root.children.filter(n=>n.className==='fjord-banner').length,2);
+  assert.equal(root.children.filter(n=>n.className==='fjord-ripples').length,1);
+  assert.ok(Math.abs(parseFloat(root.style.left)-(width-2023*height/777)*.64)<.001);
+  step(10);step(26);step(44);
+  assert.equal(paints,12);
+  width=375;height=500;position='50% 50%';
+  photo.naturalWidth=1086;photo.naturalHeight=1448;resize();events.load();
+  assert.equal(root.children.length,7);
+  assert.ok(Math.abs(parseFloat(root.style.left))<.001);
+  assert.equal(frames.size,1);
+  step(75);
+  assert.equal(paints,18);
+  for(const change of [value=>{doc.hidden=value;events.visibilitychange();},
+    value=>{reduced.matches=value;events.change();},value=>view([{isIntersecting:!value}])]){
+    change(true);assert.equal(frames.size,0);assert.equal(root.hidden,true);
+    change(false);assert.equal(frames.size,1);assert.equal(root.hidden,false);
+  }
+  photo.naturalWidth=400;events.load();
+  assert.equal(frames.size,0);
+  assert.equal(root.hidden,true);
+});
