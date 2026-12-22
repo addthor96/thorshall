@@ -1,6 +1,6 @@
 [build]
   # Run against the installed SDK and mock transports before serving a new build.
-  command = "node --test --test-name-pattern='modern function and installed Blobs SDK|Netlify SDK sends strong reads' tests/bonus-hunts.test.cjs netlify/tests/smt-storage.test.cjs && node --test tests/netlify-site.test.cjs && node netlify/lib/publish-site.cjs"
+  command = "node --test --test-name-pattern='modern function and installed Blobs SDK|Netlify SDK sends strong reads' tests/bonus-hunts.test.cjs netlify/tests/smt-storage.test.cjs && node --test tests/netlify-site.test.cjs tests/hunt-twitch-cleanup.test.cjs && node netlify/lib/publish-site.cjs"
   publish = "dist"
 
 [build.environment]

@@ -7,6 +7,13 @@ const vm = require('node:vm');
 const {isPublic,stage,verifyAssets} = require('../netlify/lib/publish-site.cjs');
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const retired = [
+  'application-contact.js','site-nav.css','rainbet-stats.js',
+  'img/infernal-diamond.webp','img/logo.webp','img/wins.mp4',
+  ...Array.from({length:7},(_,i)=>'norse'+(i+1)+'.webp'),
+  'thatsme.png','thatsme.webp','wisdom.webp',
+  ...['big-win','bonus-popup','fs-hit','hidden-bonus','reel-stop','thunder'].map(name=>'sounds/'+name+'.ogg')
+];
 
 test('the static site includes public media and excludes server and tooling files', () => {
   for (const file of ['index.html','robots.txt','sitemap.xml','_headers','_redirects','site.webmanifest',
@@ -19,6 +26,17 @@ test('the static site includes public media and excludes server and tooling file
     'node_modules/library/index.js','docs/giveaways.md','assets/.hidden.js','img/../private.js']) {
     assert.equal(isPublic(file),false,file);
   }
+});
+
+test('the 22 retired paths stay out of deploys without blocking other media or partner files',()=>{
+  assert.equal(new Set(retired).size,22);
+  for(const file of retired)assert.equal(isPublic(file),false,file);
+  for(const file of ['logo.png','img/rainbet-logo.png','assets/hall-nav.css','assets/rainbet-stats.js',
+    'norse8.webp','sounds/v2/thunder.ogg','img/slots/ten.png','partners.html','t6.html','train.html']){
+    assert.ok(isPublic(file),file);
+  }
+  assert.throws(()=>verifyAssets(new Set(['index.html']),file=>
+    file==='index.html'?'<img src="/img/logo.webp">':''),/index\.html -> img\/logo\.webp/);
 });
 
 test('deploy checks cover responsive images, styles, dynamic imports, videos and dashboard templates',()=>{
@@ -54,10 +72,19 @@ test('repeated deploy builds retain the public files and reject empty or leftove
     'netlify/lib/partner-dashboard-page.js','netlify/views/hunts-admin.html','netlify/functions/gsc-dashboard.js'])put(file,'fixture');
   put('index.html','<script src="/assets/start.js"></script>');
   put('assets/start.js','first');
+  for(const file of retired)put(file,'original');
   assert.equal(stage(temp,out),10);
   assert.ok(!fs.existsSync(path.join(out,'netlify')));
+  for(const file of retired){
+    assert.ok(!fs.existsSync(path.join(out,file)),file);
+    put('dist/'+file,'old copy');
+  }
   put('assets/start.js','second');
   assert.equal(stage(temp,out),10);
+  for(const file of retired){
+    assert.ok(!fs.existsSync(path.join(out,file)),file);
+    assert.equal(fs.readFileSync(path.join(temp,file),'utf8'),'original',file);
+  }
   assert.equal(fs.readFileSync(path.join(out,'assets/start.js'),'utf8'),'second');
   put('assets/start.js','');
   assert.throws(()=>stage(temp,out),/Empty public file/);

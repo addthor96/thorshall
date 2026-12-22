@@ -6,8 +6,20 @@ const fs = require('node:fs');
 const path = require('node:path');
 const publicFolders = new Set(['assets', 'css', 'img', 'sounds', 'videos']);
 const publicRootFiles = new Set(['_headers', '_redirects', 'robots.txt', 'sitemap.xml', 'site.webmanifest']);
+// Keep these exact originals in the repository for recovery. The similarly
+// named Netlify function and the current partner pages are independent.
+const retired = new Set([
+  'application-contact.js', 'site-nav.css', 'rainbet-stats.js',
+  'img/infernal-diamond.webp', 'img/logo.webp', 'img/wins.mp4',
+  'norse1.webp', 'norse2.webp', 'norse3.webp', 'norse4.webp',
+  'norse5.webp', 'norse6.webp', 'norse7.webp',
+  'thatsme.png', 'thatsme.webp', 'wisdom.webp',
+  'sounds/big-win.ogg', 'sounds/bonus-popup.ogg', 'sounds/fs-hit.ogg',
+  'sounds/hidden-bonus.ogg', 'sounds/reel-stop.ogg', 'sounds/thunder.ogg'
+]);
 
 function isPublic(file) {
+  if (retired.has(file)) return false;
   const parts = file.split('/');
   if (parts.some(part => !part || part.startsWith('.'))) return false;
   if (parts.length === 1) {
@@ -45,9 +57,15 @@ function verifyAssets(files, read) {
 function stage(root, output) {
   // Allow repeat builds without ever publishing stray files from an older output.
   if (fs.existsSync(output)) {
+    if (!fs.lstatSync(output).isDirectory()) throw Error('Use a clean dist directory for publishing.');
     for (const entry of fs.readdirSync(output, {recursive:true, withFileTypes:true})) {
       if (entry.isDirectory()) continue;
       const file = path.relative(output, path.join(entry.parentPath, entry.name)).split(path.sep).join('/');
+      // A reused dist may still contain a previous release's copies.
+      if (entry.isFile() && retired.has(file) && path.resolve(output) === path.resolve(root, 'dist')) {
+        fs.unlinkSync(path.join(output, file));
+        continue;
+      }
       if (!entry.isFile() || !isPublic(file) || !fs.lstatSync(path.join(root, file), {throwIfNoEntry:false})?.isFile()) {
         throw Error('Use a clean dist directory for publishing.');
       }
