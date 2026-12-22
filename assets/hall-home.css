@@ -349,6 +349,9 @@ button:focus-visible {outline:3px solid var(--gold);outline-offset:5px}
 }
 /* Keep the fallback glint only when the animated water is unavailable. */
 #hall-main[data-mist] .th-landscape:has(> .fjord-motion:not([hidden]) .fjord-firelight)::after{content:none}
+.fjord-ripples{
+  mask-image:linear-gradient(transparent,#000 13%,#000 77%,transparent);
+}
 .launch-strip{display:grid;grid-template-columns:1fr 1fr;width:min(960px,94%);padding:clamp(14px,2.5vw,34px) 0;position:relative}
 .launch-strip::after{content:"";position:absolute;inset:16% auto 16% 50%;width:1px;background:linear-gradient(transparent,#d7b77980,transparent)}
 .launch-strip :is(section,a){display:flex;align-items:center;justify-content:center;gap:clamp(8px,1.25vw,20px);color:#fff0d0;text-decoration:none}

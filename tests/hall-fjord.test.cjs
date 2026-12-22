@@ -224,9 +224,11 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
     },
     getContext(){return {canvas:this,createImageData:makePixels,getImageData:(x,y,w,h)=>makePixels(w,h),
       createRadialGradient:()=>gradient,createLinearGradient:()=>gradient,putImageData(){paints++;},
-      drawImage(){
-        if (['fjord-skylight','fjord-firelight'].includes(this.canvas.className))
+      drawImage(tile,x,y){
+        if (['fjord-skylight','fjord-firelight'].includes(this.canvas.className)) {
+          (this.canvas.copies??=[]).push({tile,x,y});
           waterDraws.set(this.canvas,(waterDraws.get(this.canvas)||0)+1);
+        }
       },clearRect(){},fillRect(){},beginPath(){},closePath(){},lineTo(){},clip(){},translate(){},scale(){}};}
   })};
   const start=vm.runInNewContext(animation.replace('export function start','function start')+'\nstart;',{
@@ -263,30 +265,41 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
   function checkWater(w,h) {
     const water=root.children.find(n=>n.className==='fjord-ripples');
     assert.match(water.style.cssText,/clip-path:polygon/);
-    for (const [type,count] of [['fjord-skylight',3],['fjord-firelight',2]]) {
-      const sheets=water.children.filter(c=>c.className===type);
-      assert.equal(sheets.length,count);
-      for (const sheet of sheets) {
-        assert.ok(waterDraws.get(sheet)>0);
-        if (type==='fjord-skylight') assert.ok(sheet.width>w);
-        assert.ok(sheet.height>h);
-        const {keys,options}=sheet.motion;
-        assert.equal(options.iterations,Infinity);
-        assert.equal(keys[0].opacity,0);
-        assert.equal(keys.at(-1).opacity,0);
-        assert.ok(keys.every(k=>/^translate3d\([^)]+\)$/.test(k.transform)));
-      }
-      // The brightness of the whole field stays even as individual waves fade.
-      const steps=sheets[0].motion.keys.length-1;
-      for (let i=0;i<steps;i++) {
-        let total=0;
-        for (const {motion:{keys,options}} of sheets) {
-          const offset=Math.round(-options.delay/options.duration*steps);
-          total+=keys[(i+offset)%steps].opacity;
-        }
-        assert.ok(Math.abs(total-count/2)<1e-6);
+    assert.deepEqual(water.children.map(sheet=>sheet.className),[
+      'fjord-firelight','fjord-skylight','fjord-skylight'
+    ]);
+    const periods=new Set();
+    for (const sheet of water.children) {
+      const {keys,options}=sheet.motion;
+      assert.equal(options.iterations,Infinity);
+      assert.equal(options.easing,'linear');
+      periods.add(options.duration);
+      assert.equal(keys.length,2);
+      assert.ok(keys.every(k=>!('opacity' in k)),'water must not fade or pause between cycles');
+      assert.equal(keys[0].transform,'translate3d(0px,0px,0)');
+      const [,dx,dy]=keys[1].transform.match(/^translate3d\((\d+)px,-(\d+)px,0\)$/).map(Number);
+      if (sheet.className==='fjord-skylight') {
+        assert.ok(dx>0);
+        assert.ok(sheet.width>w+dx);
+      } else assert.equal(dx,0,'fire reflections stay below the shore lights');
+      assert.ok(sheet.height>h+dy);
+      const {copies}=sheet;
+      assert.ok(copies.length>=2);
+      assert.equal(copies[0].tile.height,dy);
+      assert.equal(copies[0].x,0);
+      assert.equal(copies[0].y,0);
+      assert.ok(copies.length*dy>=sheet.height);
+      // At the end of travel, every visible pixel samples the same point
+      // in the same texture as at the start, including the outer edges.
+      for (let i=1;i<copies.length;i++) {
+        const prev=copies[i-1], row=copies[i];
+        assert.equal(row.tile,prev.tile);
+        assert.equal(row.x+dx,prev.x);
+        assert.equal(row.y-dy,prev.y);
+        assert.ok(row.tile.width+row.x>=sheet.width);
       }
     }
+    assert.equal(periods.size,3);
     return water.children.map(sheet=>sheet.motion);
   }
   const desktop=[...checkWash(5,850,642,1186,700),...checkWater(1180,192)];

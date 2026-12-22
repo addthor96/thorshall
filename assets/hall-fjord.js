@@ -10,11 +10,11 @@ const desktop = {
      [425,1849,1910],[449,1854,1904],[480,1872,1882]]
   ],
   water:[0,585,1180,192],
-  shore:[[0,599],[760,586],[928,585],[900,615],[854,649],[960,670],[1178,693],[1134,777],[0,777]],
+  shore:[[0,599],[760,586],[809,589],[814,631],[854,649],[960,670],[1178,693],[1134,777],[0,777]],
   // Short spans along the foot of each ledge: left x/y, right x/y.
   ledges:[[858,652,921,655],[930,667,996,671],[986,671,1058,673],
           [1059,680,1128,684],[1122,684,1185,685]],
-  reflections:[[853,648],[1036,675],[1123,688]]
+  reflections:[853,1036,1123]
 };
 const portrait = {
   width:1086, height:1448,
@@ -29,7 +29,7 @@ const portrait = {
   shore:[[0,747],[345,740],[298,793],[473,826],[453,861],[650,890],[1086,941],[1086,1140],[0,1140]],
   ledges:[[503,861,601,872],[591,871,677,879],[674,881,741,886],
           [733,889,794,895],[792,898,898,906],[883,905,962,913],[959,917,1085,932]],
-  reflections:[[297,770],[415,820],[466,844],[641,897],[903,935]]
+  reflections:[297,415,466,641,903]
 };
 const { sin, cos, PI, min, max } = Math;
 const clamp = x => min(1, max(0, x));
@@ -178,54 +178,58 @@ function crest(warm) {
   return brush.canvas;
 }
 
-// Crossfade overlapping sheets at constant speed, resetting each at zero
-// opacity. The evenly spaced phases keep the total light level steady.
-function drift(canvas,warm,phase,count) {
-  const duration=warm?4700:6100;
-  const dx=warm?14:[54,76,65][phase], dy=warm?16:[17,23,26][phase];
-  const keys=Array.from({length:25},(_,i)=>{
-    const t=i/24;
-    return {opacity:i===24?0:sin(t*PI)**2,
-      transform:'translate3d('+((t-.5)*dx)+'px,'+((.5-t)*dy)+'px,0)'};
-  });
-  return canvas.animate(keys,{duration,delay:-duration*phase/count,iterations:Infinity});
+// Build one band of water, including the pieces of any crests that cross
+// the seam. Each successive copy shifts left by exactly one drift distance.
+// Sliding right and up by one band then lands on identical pixels.
+function flowBand(water,layout,brush,dx,dy,duration,span,warm=false) {
+  const [,,w,h]=layout.water, phone=layout===portrait;
+  const anchors=layout.reflections;
+  const left=warm ? anchors[0]-60 : 0;
+  const width=warm ? anchors.at(-1)+60-left : w;
+  const pad=4;
+  const ctx=layer(water,warm?'firelight':'skylight',left-dx-pad,-pad,
+    width+dx+2*pad,h+dy+2*pad);
+  const rows=Math.ceil(ctx.canvas.height/dy);
+  const band=surface(ctx.canvas.width+dx*(rows-1),dy);
+  const length=band.canvas.width;
+  const count=warm ? anchors.length*Math.ceil(dy/17) : Math.ceil((length+2*dx+180)*dy/3200);
+  for (let i=0;i<count;i++) {
+    const u=warm ? anchors[i%anchors.length]-left+pad+(Math.random()-.5)*28
+      : (i+Math.random())/count*(length+2*dx+180)-dx-90;
+    const v=Math.random()*dy;
+    const size=.55+Math.random()*.9;
+    const bw=span*size, bh=(phone?23:14)*(.7+.3*size);
+    band.globalAlpha=(warm ? .61 : phone ? .36 : .29)*(.64+Math.random()*.6);
+    const x=u-bw/2, y=v-bh*.4;
+    band.drawImage(brush,x,y,bw,bh);
+    if (y<0) band.drawImage(brush,x-dx,y+dy,bw,bh);
+    if (y+bh>dy) band.drawImage(brush,x+dx,y-dy,bw,bh);
+  }
+  for (let row=0,offset=0;row<rows;row++,offset-=dx) {
+    ctx.drawImage(band.canvas,offset,row*dy);
+  }
+  return ctx.canvas.animate([
+    {transform:'translate3d(0px,0px,0)'},
+    {transform:'translate3d('+dx+'px,'+(-dy)+'px,0)'}
+  ],{duration,iterations:Infinity,easing:'linear'});
 }
 
 function waterLayers(root,layout) {
   const water=document.createElement('div');
   if (typeof water.animate!=='function') return [];
-  const [x,y,w,h]=layout.water, phone=layout===portrait;
+  const [x,y,w,h]=layout.water;
   water.className='fjord-ripples';
   const shore=layout.shore.map(([u,v])=>(u-x)+'px '+(v-y)+'px').join(',');
   water.style.cssText='position:absolute;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px;clip-path:polygon('+shore+')';
   root.append(water);
-  const motions=[];
-  for (const warm of [false,true]) {
-    const brush=crest(warm), phases=warm?2:3;
-    // Keep a margin for travel under the fixed shoreline mask. Only the
-    // small area below the fires needs an additional pair of canvases.
-    const left=warm?layout.reflections[0][0]-72:-42;
-    const right=warm?layout.reflections[layout.reflections.length-1][0]+72:w+42;
-    const amount=warm?(phone?100:38):(phone?160:85);
-    for (let phase=0;phase<phases;phase++) {
-      const ctx=layer(water,warm?'firelight':'skylight',left,-16,right-left,h+32);
-      for (let i=0;i<amount;i++) {
-        const [anchor,start]=layout.reflections[i%layout.reflections.length];
-        const u=warm?anchor+(Math.random()-.5)*29:(i+Math.random())/amount*(w+160)-80;
-        const bank=warm?start-y:phone?max(6,(u-236)*.245):max(6,(u-830)*.31);
-        const v=bank+Math.random()*(h-bank);
-        const depth=.8+.7*v/h;
-        const span=(warm?32:100)*depth*(.5+Math.random());
-        const height=(phone?22:14)*depth;
-        // On phones the giveaway total covers the center of the water.
-        const sky=phone ? .39+.14*smooth((340-u)/155) : .39;
-        ctx.globalAlpha=(warm ? .73 : sky)*smooth((v-bank)/28)*smooth((h-v)/(phone?94:38));
-        ctx.drawImage(brush,u-left-span/2,v+16-height*.4,span,height);
-      }
-      motions.push(drift(ctx.canvas,warm,phase,phases));
-    }
-  }
-  return motions;
+  // The gold stays under the fires. Two different currents cross it,
+  // breaking up the reflections without fading or reversing the water.
+  const blue=crest(false);
+  return [
+    flowBand(water,layout,crest(true),0,76,16300,32,true),
+    flowBand(water,layout,blue,104,88,14200,126),
+    flowBand(water,layout,blue,184,104,11700,82)
+  ];
 }
 
 // A small swell runs diagonally into each rock, breaks, then drains back.
@@ -272,7 +276,7 @@ export function start(scene,reduced) {
   root.className='fjord-motion';
   root.style.cssText='position:absolute;pointer-events:none;transform-origin:0 0;opacity:0;transition:opacity .65s';
   scene.append(root);
-  let current, elements=[], motions=[], visible=false, id=0, last=0, elapsed=0, averageCost=2;
+  let current, elements=[], motions=[], visible=false, id=0, last=0, next=0, elapsed=0, averageCost=2;
   function position() {
     const layout = photo.naturalWidth===desktop.width ? desktop : portrait;
     if (photo.naturalWidth!==layout.width || photo.naturalHeight!==layout.height) {
@@ -298,7 +302,7 @@ export function start(scene,reduced) {
   }
   function update() {
     cancelAnimationFrame(id);
-    last=0;
+    last=next=0;
     root.hidden=!visible || reduced.matches || document.hidden;
     if (!root.hidden) {
       try { position(); } catch { dispose(); return; }
@@ -312,7 +316,11 @@ export function start(scene,reduced) {
   function tick(now) {
     // Limit fire and flag redraws independently of the water animation.
     const fps=averageCost>10 ? 15 : averageCost>5 ? 20 : 30;
-    if (!last || now-last>=1000/fps-1) {
+    if (!last || now>=next-1) {
+      // Keep the cadence across uneven display frames. Skip missed draws
+      // instead of trying to catch up after a stall.
+      const period=1000/fps;
+      next=(!last || now-next>=period ? now : next)+period;
       const start=performance.now();
       elapsed+=last ? min(.09,(now-last)/1000) : 0;
       last=now;
