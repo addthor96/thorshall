@@ -4,7 +4,7 @@
   // Preserve direct links left by the one-page preview.
   const params = new URLSearchParams(location.search);
   // Remove this opt-in to restore the original still home page.
-  if(params.get('motion')!=='off')byId('hall-main')?.setAttribute('data-firelight','');
+  if(params.get('motion')!=='off')byId('hall-main')?.setAttribute('data-mist','');
   const legacy = params.get('section');
   if (legacy==='guides' || ['#wallet-videos','#guides'].includes(location.hash)) {
     location.replace('/info'+(location.hash==='#wallet-videos'?'#wallet-videos':''));

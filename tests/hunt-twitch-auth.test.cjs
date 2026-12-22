@@ -290,3 +290,13 @@ test("modern function rejects duplicate or unsupported OAuth query parameters", 
     assert.equal(response.status, 400); assert.equal((await response.json()).ok, false);
   }
 });
+
+test("a storage failure during login returns to the page that started sign-in",async()=>{
+  const authFail=auth.createHandler({env:ENV,connectStore:async()=>{throw new Error("private store detail")}});
+  for(const page of ["/","/info","/leaderboard","/contact"]){
+    const failure=await authFail(event("login",{query:{return:page}}));
+    assert.equal(failure.statusCode,303);
+    assert.equal(failure.headers.Location,page+"?twitch=failed");
+    assert.doesNotMatch(JSON.stringify(failure),/private store detail/);
+  }
+});

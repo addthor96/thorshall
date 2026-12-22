@@ -203,3 +203,6 @@ html:has(#th-head) {scrollbar-gutter:stable}
  #th-head #th-channel {display:none}
  #th-head #th-login {white-space:normal;text-align:center}
 }
+
+#th-head .th-owner-notice {max-width:min(370px,94vw);white-space:normal;text-align:left;z-index:12;box-shadow:0 10px 25px #06091288}
+#th-head #th-login[aria-busy=true] {cursor:progress}

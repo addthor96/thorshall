@@ -7,7 +7,7 @@ const script=fs.readFileSync('assets/hall-nav.js','utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const owner={login:'4ddthor',id:'1234'};
 
-function openTab(storage=new Map()) {
+function openTab(storage=new Map(),search="") {
   class Node {
     constructor(){this.dataset={};this.events={};this.hidden=false;this.classList={add(){},toggle(){},contains(){return false}}}
     querySelector(q){return elements[q]??=new Node()}
@@ -25,7 +25,7 @@ function openTab(storage=new Map()) {
   doc.body=new Node();
   win.matchMedia=()=>new Node();
   const pending=[];
-  const location={protocol:'https:',pathname:'/',search:'',assign:p=>{location.dest=p}};
+  const location={protocol:'https:',pathname:'/',search,hash:'',assign:p=>{location.dest=p}};
   const sessionStorage={getItem:key=>storage.get(key),setItem:(key,val)=>storage.set(key,val),removeItem:key=>storage.delete(key)};
   const fetch=(url,options)=>new Promise(resolve=>{
     if(url.endsWith('/hall-live'))return resolve({ok:true,json:()=>({status:'offline'})});
@@ -37,7 +37,7 @@ function openTab(storage=new Map()) {
     req.resolve({ok:data!=null,json:()=>data});await tick();
   }
   function switchTab(hidden){doc.hidden=hidden;doc.events.visibilitychange()}
-  vm.runInNewContext(script,{window:win,document:doc,location,sessionStorage,fetch,AbortController,setTimeout(){},clearTimeout(){}});
+  vm.runInNewContext(script,{window:win,document:doc,location,history:{replaceState(){}},sessionStorage,fetch,AbortController,setTimeout(){},clearTimeout(){}});
   return {admin,account,login,el,reply,pending,location,switchTab,leave:()=>win.events.pagehide()};
 }
 
@@ -93,4 +93,40 @@ test('a carried button still requires a successful same-origin owner grant',asyn
   await b.reply('hall-owner',{ok:false});
   assert.equal(b.location.dest,undefined);
   assert.equal(b.el('#th-owner-notice').hidden,false);
+});
+
+test('return from Twitch waits for the site session, displays the actual username and signs out',async()=>{
+  const a=openTab(new Map(),'?twitch=connected');
+  assert.equal(a.login['aria-busy'],'true');
+  assert.equal(a.account.hidden,true);
+  await a.reply('action=session',{ok:true,configured:true,user:{login:'anotherviewer',id:'8571'}});
+  assert.equal(a.login.hidden,true);
+  assert.equal(a.account.hidden,false);
+  assert.equal(a.el('summary span').textContent,'anotherviewer');
+  assert.equal(a.admin.hidden,true);
+  assert.equal(a.pending.length,0);
+  a.el('#th-logout').events.click();
+  await a.reply('action=logout',{ok:true});
+  assert.equal(a.login.hidden,false);
+  assert.equal(a.el('span').textContent,'Sign in with Twitch');
+  assert.equal(a.account.hidden,true);
+});
+
+test('a failed callback stays visible after the owner check and cannot impersonate an account',async()=>{
+  const a=openTab(new Map(),'?twitch=failed');
+  await a.reply('action=session',{ok:true,configured:true,user:null});
+  await a.reply('hall-owner',{owner:false});
+  assert.equal(a.el('#th-owner-notice').hidden,false);
+  assert.match(a.el('#th-owner-notice').textContent,/sign-in failed/);
+  assert.equal(a.account.hidden,true);
+  assert.equal(a.admin.hidden,true);
+});
+
+test('password-only access never fabricates a Twitch session or username',async()=>{
+  const a=openTab();
+  await a.reply('action=session',{ok:true,configured:true,user:null});
+  await a.reply('hall-owner',{owner:false,admin:true});
+  assert.equal(a.account.hidden,true);
+  assert.equal(a.admin.hidden,false);
+  assert.match(a.admin.title,/password/);
 });

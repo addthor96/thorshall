@@ -48,8 +48,9 @@
   const returns=['/','/leaderboard','/info','/contact','/privacy','/affiliate-disclosure','/bonus-hunt'];
   const destination=returns.includes(location.pathname)?location.pathname:'/';
   const signInUrl = auth+'?action=login&return='+encodeURIComponent(destination);
-  const connected=location.search==='?twitch=connected';
-  if(destination!=='/bonus-hunt' && location.pathname===destination && connected){
+  const callback=/^\?twitch=(connected|failed|expired|cancelled|unavailable)$/.exec(location.search)?.[1];
+  const connected=callback==='connected';
+  if(destination!=='/bonus-hunt' && location.pathname===destination && callback){
     history.replaceState(history.state,'',destination+location.hash);
   }
   const channel = bar.querySelector('#th-channel');
@@ -59,12 +60,50 @@
   const admin = bar.querySelector('#th-admin');
   const notice = bar.querySelector('#th-owner-notice');
   const logout = bar.querySelector('#th-logout');
-  const noLogin = t('Predictions','Spár');
+  let loginConfigured=true, confirming=connected, attempts=0;
   const signIn = t('Sign in with Twitch','Skrá inn með Twitch');
   const info = account.querySelector('small');
+  // The redirect marker is only a cue to check. Identity always comes from
+  // the signed session, including after another tab signs in or signs out.
+  let sync;
+  try { sync=new BroadcastChannel('th:account'); } catch {}
+  function tellTabs(){try{sync?.postMessage('check');}catch{}}
+  function message(text) {
+    if(!notice)return;
+    notice.dataset.kind='twitch';
+    notice.textContent=text;
+    notice.hidden=!text;
+  }
+  function checking(){
+    login.querySelector('span').textContent=t('Checking Twitch…','Athuga Twitch…');
+    login.setAttribute('aria-busy','true');
+  }
+  function resetLogin(){
+    login.removeAttribute('aria-busy');
+    login.querySelector('span').textContent=signIn;
+    login.href=signInUrl;
+  }
+  login.addEventListener('click',e=>{
+    if(confirming || !loginConfigured){
+      e.preventDefault();
+      if(!loginConfigured)message(t('Twitch sign-in is temporarily unavailable.','Twitch innskráning er ekki tiltæk.'));
+      return;
+    }
+    message('');
+  });
+  if(confirming)checking();
+  else if(callback && destination!=='/bonus-hunt'){
+    const errors={
+      failed:t('Twitch sign-in failed. Please try again.','Innskráning mistókst. Reyndu aftur.'),
+      unavailable:t('Twitch sign-in is temporarily unavailable.','Twitch innskráning er ekki tiltæk.'),
+      expired:t('Your sign-in link expired. Please try again.','Innskráning rann út. Reyndu aftur.'),
+      cancelled:t('Twitch sign-in was cancelled.','Hætt var við innskráningu.')
+    };
+    message(errors[callback]);
+  }
   function clearOwner(){
     if(admin){admin.hidden=true;admin.disabled=false;}
-    if(notice)notice.hidden=true;
+    if(notice && notice.dataset.kind!=='twitch')notice.hidden=true;
   }
   function showId(id){
     if(!userId)return;
@@ -81,8 +120,8 @@
     account.querySelector('summary span').textContent='';
     info.textContent='';
     login.hidden=false;
-    login.href=enabled?signInUrl:'/bonus-hunt';
-    login.querySelector('span').textContent=enabled?signIn:noLogin;
+    loginConfigured=enabled;
+    resetLogin();
   }
   function setLive(state){
     const live=state==='live', offline=state==='offline';
@@ -155,10 +194,19 @@
     const s=await json(auth+'?action=session');
     if(seq!==authSeq || document.hidden)return;
     // Do not treat a temporary outage as a logout or clear buttons mid-request.
+    const user=s?.configured?s.user:null;
+    if(confirming && (!s?.ok || !user)){
+      if(++attempts<3){
+        sessionTimer=setTimeout(session,attempts*650);
+        return;
+      }
+      confirming=false;
+      resetLogin();
+      message(t('Could not confirm your Twitch session. Allow cookies for Thor’s Hall and try again.','Ekki tókst að staðfesta innskráningu. Reyndu aftur.'));
+    }
     if(!s?.ok){retry();return;}
-    const user=s.configured?s.user:null;
     if(user && !(validLogin(user.login) && typeof user.id==='string' && /^[1-9]\d{0,19}$/.test(user.id))){
-      visitor(true);verified=false;retry();return;
+      confirming=false;visitor(true);message(t('Please sign in again.','Skráðu þig inn aftur.'));retry();return;
     }
     const next=user?.login||'';
     if(member!==next){
@@ -168,6 +216,12 @@
     if(user){
       paintMember(user.login);
       showId(user.id);
+      if(confirming){
+        confirming=false;
+        resetLogin();
+        message('');
+        tellTabs();
+      }
     }else{
       visitor(s.configured===true,false);
     }
@@ -190,6 +244,7 @@
       return;
     }
     admin.hidden=false;
+    admin.title=user?'Admin':'Signed in with the admin password. Twitch is signed out.';
     if(workspace && !location.search)admin.setAttribute('aria-current','page');
   }
   admin?.addEventListener('click',async()=>{
@@ -208,6 +263,7 @@
       return;
     }
     verified=false;previousPaint=0;
+    notice.dataset.kind='admin';
     notice.textContent=t('Sign in again to open Admin.','Skráðu þig inn aftur.');
     notice.hidden=false;
     sessionTimer=setTimeout(session,5000);
@@ -233,7 +289,9 @@
       if(!document.hidden)session();
       return;
     }
+    message('');
     visitor(true);
+    tellTabs();
     // Clear any prediction UI from the previous viewer.
     if(workspace)location.replace('/');
     else if(document.getElementById('hunt-view'))location.reload();
@@ -262,6 +320,7 @@
   document.addEventListener('visibilitychange',()=>document.hidden?pause():resume());
   window.addEventListener('pagehide',()=>{keepDisplay();pause();});
   window.addEventListener('pageshow',e=>{if(e.persisted)resume();});
+  if(sync)sync.onmessage=event=>{if(event.data==='check' && !document.hidden)session();};
   restoreDisplay();
   resume();
 })();

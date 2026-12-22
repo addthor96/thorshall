@@ -26,9 +26,9 @@ function pageStart(title) {
 <title>${title} | Thor’s Hall</title>
 <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
 <link rel="stylesheet" href="/assets/gsc-dashboard.css?v=20261222-stable">
-<link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-stable">
+<link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-mist">
 <link rel="stylesheet" href="/assets/hall-profile.css">
-<script defer src="/assets/hall-nav.js?v=20261222-stable"></script>
+<script defer src="/assets/hall-nav.js?v=20261222-mist"></script>
 <script defer src="/assets/hall-profile.js"></script>
 </head>
 <body data-hall-page="gsc-dashboard">

@@ -355,52 +355,72 @@ button:focus-visible {outline:3px solid var(--gold);outline-offset:5px}
 
 .th-counter[data-unavailable]{visibility:hidden}
 
-/* The photo stays still. Two small translucent pools of light track the
-   photographed braziers, including the crop on tablets and portrait phones. */
+/* Two translucent wisps follow the existing bands of cloud in the valley.
+   They sit inside the picture's mask, behind the shade and all content.
+   Only their opacity and position animate. No filters or extra assets. */
 @supports (width:1cqw) {
  @media (prefers-reduced-motion:no-preference) {
-  #hall-main[data-firelight] .th-scene picture {
-    display:block; container-type:size; overflow:hidden;
-    --frame-x:64%; --frame-y:27%;
-    --offset-x:142; --offset-y:221;
+  #hall-main[data-mist] .th-scene picture {
+    display:block;container-type:size;overflow:hidden;
+    --crop-x:64%;--crop-y:27%;
+    --ridge-x:-1205;--ridge-y:-15;
+    --bank-x:-1280;--bank-y:153;
   }
-  #hall-main[data-firelight] .th-scene picture::before,
-  #hall-main[data-firelight] .th-scene picture::after {
+  #hall-main[data-mist] .th-scene picture::before,
+  #hall-main[data-mist] .th-scene picture::after {
+    /* Project image coordinates through the same cover crop as the photo. */
     --u:max(calc(100cqw / 2023),calc(100cqh / 777));
-    content:""; position:absolute; z-index:1; pointer-events:none;
-    left:calc(var(--frame-x) + (var(--offset-x) - 96) * var(--u));
-    top:calc(var(--frame-y) + (var(--offset-y) - 100) * var(--u));
-    width:calc(412 * var(--u)); height:calc(176 * var(--u));
-    background:
-      radial-gradient(ellipse 22% 55% at 23.3% 56.8%,#ffe498ae,#ff9c345c 40%,#ff872100),
-      radial-gradient(ellipse 22% 55% at 76.7% 56.8%,#ffde8d9c,#ff983248 45%,#ff872100);
-    mix-blend-mode:screen;
-    animation:hall-firelight 5.6s ease-in-out infinite;
+    content:"";position:absolute;z-index:1;pointer-events:none;
+    transform-origin:0 0;
+    animation:hall-mist 19s -6s linear infinite;
   }
-  #hall-main[data-firelight] .th-scene picture::after {
-    left:calc(var(--frame-x) + (var(--offset-x) - 159) * var(--u));
-    top:calc(var(--frame-y) + (var(--offset-y) - 12) * var(--u));
-    width:calc(598 * var(--u)); height:calc(200 * var(--u));
+  #hall-main[data-mist] .th-scene picture::before {
+    left:calc(var(--crop-x) + var(--ridge-x) * var(--u));
+    top:calc(var(--crop-y) + var(--ridge-y) * var(--u));
+    width:calc(1060 * var(--u));height:calc(160 * var(--u));
     background:
-      radial-gradient(ellipse 19% 54% at 19% 52%,#ffe3a0af,#ff932d61 36%,#ff872100),
-      radial-gradient(ellipse 19% 54% at 81% 52%,#ffdf99b8,#ff952952 38%,#ff872100);
-    animation:hall-firelight 7.3s -2.3s ease-in-out infinite reverse;
+      radial-gradient(ellipse 14% 20% at 25% 37%,#accfe72a,transparent),
+      radial-gradient(ellipse 23% 28% at 29% 50%,#7baacf36,transparent),
+      radial-gradient(ellipse 12% 15% at 46% 57%,#b2d8f11c,transparent),
+      radial-gradient(ellipse 14% 26% at 57% 41%,#acd6ef30,transparent),
+      radial-gradient(ellipse 36% 22% at 61% 51%,#85b5d22e,transparent),
+      radial-gradient(ellipse 21% 30% at 79% 55%,#78a9cb26,transparent);
   }
-  @keyframes hall-firelight {
-    0%,100% {opacity:.16}
-    18% {opacity:.59}
-    32% {opacity:.34}
-    46% {opacity:.51}
-    67% {opacity:.13}
-    83% {opacity:.39}
+  #hall-main[data-mist] .th-scene picture::after {
+    left:calc(var(--crop-x) + var(--bank-x) * var(--u));
+    top:calc(var(--crop-y) + var(--bank-y) * var(--u));
+    width:calc(840 * var(--u));height:calc(183 * var(--u));
+    background:
+      radial-gradient(ellipse 11% 16% at 19% 34%,#b3d5e825,transparent),
+      radial-gradient(ellipse 24% 21% at 28% 42%,#88b9da38,transparent),
+      radial-gradient(ellipse 19% 14% at 41% 49%,#9dcfea20,transparent),
+      radial-gradient(ellipse 12% 23% at 58% 53%,#a1c6df25,transparent),
+      radial-gradient(ellipse 32% 19% at 63% 51%,#7eabc635,transparent),
+      radial-gradient(ellipse 17% 22% at 82% 33%,#a1c6df26,transparent);
+    animation-duration:13s;animation-delay:-10s;
+  }
+  @keyframes hall-mist {
+    0%   {opacity:0;transform:translate3d(-10%,5%,0) skewY(9deg)}
+    19%  {opacity:.67}
+    47%  {opacity:.86;transform:translate3d(-1%,0,0) skewY(9deg)}
+    76%  {opacity:.6}
+    100% {opacity:0;transform:translate3d(9%,4%,0) skewY(9deg)}
   }
  }
  @media (min-width:641px) and (max-width:900px) {
-  #hall-main[data-firelight] .th-scene picture {--frame-x:66%;--frame-y:32%;--offset-x:102;--offset-y:182}
+  #hall-main[data-mist] .th-scene picture {
+    --crop-x:66%;--crop-y:32%;
+    --ridge-x:-1245;--ridge-y:-54;
+    --bank-x:-1320;--bank-y:114;
+  }
  }
  @media (max-width:640px) {
-  #hall-main[data-firelight] .th-scene picture {--frame-x:61.8%;--frame-y:43.9%;--offset-x:0;--offset-y:0}
-  #hall-main[data-firelight] .th-scene picture::before,
-  #hall-main[data-firelight] .th-scene picture::after {--u:calc(100cqw / 1515)}
+  #hall-main[data-mist] .th-scene picture {
+    --crop-x:0%;--crop-y:34.7%;
+    --ridge-x:-65;--ridge-y:0;
+    --bank-x:-75;--bank-y:215;
+  }
+  #hall-main[data-mist] .th-scene picture::before,
+  #hall-main[data-mist] .th-scene picture::after {--u:calc(100cqw / 2220)}
  }
 }

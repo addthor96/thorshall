@@ -52,7 +52,8 @@ function storeName(event) {
   return "thorshall-hunt-twitch-v1-preview-" + context + "-" + crypto.createHash("sha256").update(url.origin).digest("hex").slice(0, 10);
 }
 async function openStore(event) {
-  const { getStore } = require("@netlify/blobs");
+  // Prediction and profile reads share the same ESM client as login.
+  const { getStore } = await import("@netlify/blobs");
   return getStore({ name: storeName(event), consistency: "strong" });
 }
 function safeReturn(value) {
@@ -221,7 +222,7 @@ function createHandler(options = {}) {
     if (!config) {
       if (action !== "callback") return result(503, { ok: false, error: "Twitch sign-in has not been connected yet." });
       let secure = true; try { secure = urlFor(event).protocol === "https:"; } catch { /* Clear only the browser's existing cookie. */ }
-      return redirect(returnError("/bonus-hunt", "unavailable"), [cookie({ secure }, STATE_COOKIE, "", 0, ENDPOINT)]);
+      return redirect(returnError(action === "login" ? safeReturn(event.queryStringParameters?.return) : "/bonus-hunt", "unavailable"), [cookie({ secure }, STATE_COOKIE, "", 0, ENDPOINT)]);
     }
     const clearState = cookie(config, STATE_COOKIE, "", 0, ENDPOINT);
     if (action === "logout") {
@@ -238,12 +239,11 @@ function createHandler(options = {}) {
       cookies.push(...[stats.COOKIE_NAME, stats.GSC_COOKIE, stats.SMT_COOKIE].map(stats.expiredCookie));
       return { ...result(200, { ok: true, user: null }), cookies };
     }
-    let store, returnPath = "/bonus-hunt";
+    let store, returnPath = action === "login" ? safeReturn(event.queryStringParameters?.return) : "/bonus-hunt";
     try {
       store = await settings.connectStore(event);
       const now = settings.now().getTime();
       if (action === "login") {
-        returnPath = safeReturn(event.queryStringParameters?.return);
         const reusable = readCookie(event, STATE_COOKIE);
         if (validOpaque(config, "twitch-state-v1", reusable)) {
           const pending = await store.getWithMetadata(keyFor("pending", reusable), { type: "json", consistency: "strong" });
