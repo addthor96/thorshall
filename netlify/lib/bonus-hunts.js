@@ -141,10 +141,11 @@ function predictionWindows(record, state = record.state) {
 }
 
 function storeName(event) {
-  let context = event?.deployContext || process.env.CONTEXT || "production";
-  if (context === "production" && event?.published === false) context = "production-preview";
-  const suffix = context === "production" ? "" : `-${context.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0,30)}`;
-  return `thorshall-bonus-hunts-v2${suffix}`;
+  // Only a published production request may use the live overlay and hunt history.
+  const context = event?.deployContext;
+  if (context === "production" && event.published === true) return "thorshall-bonus-hunts-v2";
+  const preview = context === "production" ? "production-preview" : String(context || "unverified");
+  return "thorshall-bonus-hunts-v2-" + preview.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0,30);
 }
 
 async function openStore(event) {

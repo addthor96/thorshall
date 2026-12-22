@@ -58,9 +58,6 @@
 /train
   X-Robots-Tag: noindex, nofollow
 
-/test
-  X-Robots-Tag: noindex, nofollow
-
 /calculator
   X-Robots-Tag: noindex, nofollow
 
@@ -75,6 +72,12 @@
   X-Robots-Tag: noindex, nofollow, noarchive
   Cache-Control: private, no-store
 
+/t1
+  X-Robots-Tag: noindex, nofollow, noarchive
+
+/t1.html
+  X-Robots-Tag: noindex, nofollow, noarchive
+
 /t2-dashboard
   X-Robots-Tag: noindex, nofollow, noarchive
   Cache-Control: private, no-store
@@ -82,6 +85,12 @@
 /t2-dashboard.html
   X-Robots-Tag: noindex, nofollow, noarchive
   Cache-Control: private, no-store
+
+/t2
+  X-Robots-Tag: noindex, nofollow, noarchive
+
+/t2.html
+  X-Robots-Tag: noindex, nofollow, noarchive
 
 /t3-dashboard
   X-Robots-Tag: noindex, nofollow, noarchive
@@ -206,27 +215,11 @@
 /mithra.html
   X-Robots-Tag: noindex, nofollow
 
-/shah
-  X-Robots-Tag: noindex, nofollow
-
-/shah.html
-  X-Robots-Tag: noindex, nofollow
-
 /tilraun
   X-Robots-Tag: noindex, nofollow
 
 /tilraun.html
   X-Robots-Tag: noindex, nofollow
-
-# Legacy generic SEO pages: keep accessible for now, but remove from Google's index.
-/best-ethereum-casinos
-  X-Robots-Tag: noindex, follow
-
-/best-instant-payout-casinos
-  X-Robots-Tag: noindex, follow
-
-/best-crypto-casino-apps
-  X-Robots-Tag: noindex, follow
 
 # Long-lived cache for optimized static images.
 /img/*

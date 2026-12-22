@@ -10,7 +10,7 @@ const now = () => new Date("2026-10-10T13:00:00.000Z");
 function input(overrides = {}) { return { expectedRevision: 0, workflow: "review", notes: "Follow up next week.", ...overrides }; }
 function event(method = "GET", body, partner = "t2", overrides = {}) {
   return {
-    httpMethod: method, rawUrl: "https://thorshall.gg/.netlify/functions/admin-data", deployContext: "production",
+    httpMethod: method, rawUrl: "https://thorshall.gg/.netlify/functions/admin-data", deployContext: "production", published: true,
     headers: { host: "thorshall.gg", origin: "https://thorshall.gg", "content-type": "application/json", "sec-fetch-site": "same-origin" },
     queryStringParameters: method === "GET" ? {} : { partner }, body: body === undefined ? "" : JSON.stringify(body), ...overrides
   };
@@ -145,6 +145,7 @@ test("exact same origin and JSON are required before updates reach storage", asy
 test("production host and deploy context gates protect shared production records", async () => {
   const app = setup();
   for (const overrides of [{ rawUrl: "https://preview.netlify.app/.netlify/functions/admin-data" }, { deployContext: "deploy-preview" },
+    { published:false }, { published:undefined }, { deployContext:undefined },
     { rawUrl: "http://thorshall.gg/" }, { headers: { host: "branch.netlify.app" } }]) {
     assert.equal((await app.handler(event("GET", undefined, "t2", overrides))).statusCode, 503);
   }

@@ -167,8 +167,12 @@
             referrer:document.referrer || '',
             destination:'https://rainbet.com?r=thorshall'
           }).toString();
+          const type = 'application/x-www-form-urlencoded';
           try {
-            navigator.sendBeacon('/', new Blob([body], {type:'application/x-www-form-urlencoded'}));
+            if (navigator.sendBeacon?.('/', new Blob([body], {type}))) return;
+          } catch (_) {}
+          try {
+            fetch('/', {method:'POST', headers:{'Content-Type':type}, body, keepalive:true}).catch(()=>{});
           } catch (_) {}
         });
       });

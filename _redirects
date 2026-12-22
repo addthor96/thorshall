@@ -25,8 +25,12 @@ http://gentle-mandazi-f0e944.netlify.app/* https://thorshall.gg/:splat 301!
 /Sharma-stats1.html /arshan-stats1 302!
 /t1-dashboard.html /t1-dashboard 301!
 /t1-dashboard /.netlify/functions/partner-dashboard?partner=t1 200!
+/t1.html /t1 301!
+/t1 /t1.html 200
 /t2-dashboard.html /t2-dashboard 301!
 /t2-dashboard /.netlify/functions/partner-dashboard?partner=t2 200!
+/t2.html /t2 301!
+/t2 /t2.html 200
 /t3-dashboard.html /t3-dashboard 301!
 /t3-dashboard /.netlify/functions/partner-dashboard?partner=t3 200!
 /t3.html /t3 301!
@@ -57,6 +61,8 @@ http://gentle-mandazi-f0e944.netlify.app/* https://thorshall.gg/:splat 301!
 # Retired recruitment forms now use the Contact topic.
 /creators /contact 302!
 /creators.html /contact 302!
+/manager /contact 302!
+/manager.html /contact 302!
 /managers /contact 302!
 /managers.html /contact 302!
 /thanks /contact 302!

@@ -25,8 +25,8 @@ function header(event, name) {
   return entry ? entry[1] : "";
 }
 
-function productionRejection(event, context = event.deployContext || process.env.CONTEXT) {
-  if (context && context !== "production") return "deploy_context";
+function productionRejection(event, context = event.deployContext) {
+  if (context !== "production" || event.published !== true) return "deploy_context";
   try {
     const url = new URL(event.rawUrl);
     if (url.origin !== ORIGIN || url.username || url.password) return "url_origin";
@@ -35,7 +35,7 @@ function productionRejection(event, context = event.deployContext || process.env
   } catch { return "malformed_url"; }
 }
 
-function isProductionRequest(event, context = event.deployContext || process.env.CONTEXT) {
+function isProductionRequest(event, context = event.deployContext) {
   return productionRejection(event, context) === null;
 }
 

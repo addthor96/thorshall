@@ -12,16 +12,7 @@
 <body>
 <noscript><a href="https://rainbet.com?r=thorshall" rel="nofollow sponsored">Continue</a></noscript>
 
-<form name="thorshall-join-click" method="POST" data-netlify="true" hidden>
-  <input type="hidden" name="form-name" value="thorshall-join-click">
-  <input name="source">
-  <input name="campaign">
-  <input name="campaign_id">
-  <input name="timestamp">
-  <input name="referrer">
-  <input name="destination">
-</form>
-
+<!-- The shared Netlify form is declared in join.html. -->
 <script>
 (()=>{
   const destination='https://rainbet.com?r=thorshall';
@@ -44,21 +35,23 @@
   }
 
   const body=new URLSearchParams(details).toString();
+  let queued=false;
   try{
-    let queued=false;
     if(navigator.sendBeacon){
       const payload=new Blob([body],{type:'application/x-www-form-urlencoded;charset=UTF-8'});
       queued=navigator.sendBeacon('/',payload);
     }
-    if(!queued){
+  }catch(_){}
+  if(!queued){
+    try{
       fetch('/',{
         method:'POST',
         headers:{'Content-Type':'application/x-www-form-urlencoded'},
         body:body,
         keepalive:true
       }).catch(()=>{});
-    }
-  }catch(_){}
+    }catch(_){}
+  }
 
   location.replace(destination);
 })();

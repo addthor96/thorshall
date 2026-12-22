@@ -12,7 +12,7 @@ function payload(overrides = {}) {
   return { requestId: randomUUID(), reportingMonth: "2026-09", amountPaid: "500", currency: "USD", paidAt: "2026-10-10", reference: "tx123", ...overrides };
 }
 function event(method = "GET", body, partner = "t2", overrides = {}) {
-  return { httpMethod: method, rawUrl: `https://thorshall.gg/.netlify/functions/partner-payments?partner=${partner}`, deployContext: "production",
+  return { httpMethod: method, rawUrl: `https://thorshall.gg/.netlify/functions/partner-payments?partner=${partner}`, deployContext: "production", published: true,
     headers: { host: "thorshall.gg", origin: "https://thorshall.gg", "content-type": "application/json", "sec-fetch-site": "same-origin" },
     queryStringParameters: { partner }, body: body === undefined ? "" : JSON.stringify(body), ...overrides };
 }
@@ -134,6 +134,9 @@ test("only canonical production requests may reach shared production storage", a
   assert.equal(isProductionRequest(forged, "production"), false);
   const app = setup();
   assert.equal((await app.handler(event("GET", undefined, "t2", { deployContext: "branch-deploy" }))).statusCode, 503);
+  for (const partial of [{published:false},{published:undefined},{published:"true"},{deployContext:undefined}]) {
+    assert.equal((await app.handler(event("GET", undefined, "t2", partial))).statusCode, 503);
+  }
   assert.equal(app.connections, 0);
 });
 

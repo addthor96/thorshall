@@ -41,6 +41,12 @@ test("owner-only API denies anonymous and every creator without storage access",
 
 test("preview and unpublished deploys never select the production hunt store", () => {
   const production = storeName({ deployContext: "production", published: true });
+  assert.equal(production, "thorshall-bonus-hunts-v2");
+  for (const partial of [undefined, {}, {published:true}, {deployContext:"production"},
+      {deployContext:"production",published:"true"}, {deployContext:"deploy-preview",published:true}]) {
+    assert.notEqual(storeName(partial), production);
+  }
+  assert.equal(storeName({deployContext:"production",published:false}), production+"-production-preview");
   assert.notEqual(storeName({ deployContext: "production", published: false }), production);
   assert.notEqual(storeName({ deployContext: "deploy-preview", published: false }), production);
   assert.notEqual(storeName({ deployContext: "branch-deploy", published: false }), production);

@@ -37,6 +37,7 @@ export default async function partnerPayments(request, context) {
     httpMethod: request.method,
     rawUrl: request.url,
     deployContext: context?.deploy?.context,
+    published: context?.deploy?.published,
     headers: Object.fromEntries(request.headers),
     queryStringParameters: Object.fromEntries(url.searchParams),
     body
