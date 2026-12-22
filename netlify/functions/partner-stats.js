@@ -256,6 +256,9 @@ function authCandidates(token) {
   return /^(Bearer|Token)\s+/i.test(cleaned) ? [cleaned] : [cleaned, `Bearer ${cleaned}`];
 }
 
+// These categories are the only details from a failed request allowed in logs.
+class ReportFailure extends Error {}
+
 async function fetchPartnerReport(partner, range, token, fetchImpl, wait) {
   const params = new URLSearchParams({
     async: "false", from: range.from, to: range.to,
@@ -279,15 +282,20 @@ async function fetchPartnerReport(partner, range, token, fetchImpl, wait) {
         index -= 1; // Retry the same auth format, at most once per report.
         continue;
       }
-      if ([401, 403].includes(response.status) && index + 1 < candidates.length) continue;
-      if (!response.ok) throw new Error("Report request failed");
-      const data = JSON.parse(await response.text());
-      return extractReportMetrics(data, partner.campaignId);
+      if ([401, 403].includes(response.status)) continue;
+      if (response.status === 429) throw new ReportFailure("rate limit");
+      if (!response.ok) throw new ReportFailure("upstream error");
+      const body = await response.text();
+      try {
+        return extractReportMetrics(JSON.parse(body), partner.campaignId);
+      } catch {
+        throw new ReportFailure("invalid report");
+      }
     } finally {
       clearTimeout(timeout);
     }
   }
-  throw new Error("Report authorization failed");
+  throw new ReportFailure("authorization");
 }
 
 // Dependency injection keeps the access boundary and upstream behavior testable
@@ -333,8 +341,9 @@ function createHandler({ authorize = isAuthorized, fetchImpl = (...args) => fetc
       }
       cache.set(cacheKey, { time: current.getTime(), payload });
       return json(200, payload);
-    } catch {
-      // Never send upstream bodies, account tokens, or raw exceptions to clients.
+    } catch (error) {
+      // Never send upstream bodies, account tokens, or raw exceptions to clients or logs.
+      console.warn("Partner report unavailable", error instanceof ReportFailure ? error.message : "request failed");
       return json(502, { ok: false, error: "Campaign statistics are temporarily unavailable. Please try again shortly." });
     }
   };

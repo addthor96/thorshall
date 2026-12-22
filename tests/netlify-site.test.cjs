@@ -73,7 +73,13 @@ test('repeated deploy builds retain the public files and reject empty or leftove
   put('index.html','<script src="/assets/start.js"></script>');
   put('assets/start.js','first');
   for(const file of retired)put(file,'original');
-  assert.equal(stage(temp,out),10);
+  const tracked = new Set(['index.html','404.html','contact.html','join.html','_headers','_redirects',
+    'robots.txt','sitemap.xml','site.webmanifest','assets/start.js',...retired]);
+  put('assets/host-created.js','');
+  assert.equal(stage(temp,out,tracked),10);
+  assert.ok(!fs.existsSync(path.join(out,'assets/host-created.js')));
+  assert.throws(()=>stage(temp,out,new Set([...tracked,'assets/missing.js'])),/Missing site file/);
+  fs.unlinkSync(path.join(temp,'assets/host-created.js'));
   assert.ok(!fs.existsSync(path.join(out,'netlify')));
   for(const file of retired){
     assert.ok(!fs.existsSync(path.join(out,file)),file);
@@ -88,6 +94,7 @@ test('repeated deploy builds retain the public files and reject empty or leftove
   assert.equal(fs.readFileSync(path.join(out,'assets/start.js'),'utf8'),'second');
   put('assets/start.js','');
   assert.throws(()=>stage(temp,out),/Empty public file/);
+  put('assets/start.js','restored');
   put('dist/old.html','leftover');
   assert.throws(()=>stage(temp,out),/clean dist/);
 });

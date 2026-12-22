@@ -325,7 +325,8 @@
 
   async function runJobs(jobs, sequence) {
     let next = 0;
-    await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, async () => {
+    // Limit bursts against the shared reporting account as the directory loads.
+    await Promise.all(Array.from({ length: Math.min(2, jobs.length) }, async () => {
       while (next < jobs.length && sequence === generation && !locked && !leaving) { const job = jobs[next++]; await job(); }
     }));
   }

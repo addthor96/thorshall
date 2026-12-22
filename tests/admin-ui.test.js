@@ -129,6 +129,27 @@ test("independent report failures preserve useful data without inventing zero or
   assert.equal(app.calls.some(call => call.url.includes("partner-payments")), false);
 });
 
+test("admin runs at most two partner reports at a time, and a failed report frees its slot", async () => {
+  const partners = Array.from({length: 6}, (_, i) => ({
+    ...structuredClone(fixture[0]), code: `t${i+1}`, landingPath: `/t${i+1}`, dashboardPath: `/t${i+1}-dashboard`
+  }));
+  const pending = [], started = [];
+  const app = await start({
+    directory: () => ({ ok: true, partners }),
+    stats: code => new Promise(resolve => { started.push(code); pending.push(resolve); })
+  });
+  const success = { ok: true, metrics: { visits: 7 }, range: { key: "month" } };
+  assert.deepEqual(started, ["t1", "t2"]);
+  for (let i = 0; i < partners.length; i++) {
+    assert.equal(pending.length, Math.min(2, partners.length - i));
+    pending.shift()(i === 0 ? { status: 502 } : success);
+    await app.settle();
+  }
+  assert.deepEqual(started, partners.map(p => p.code));
+  assert.match(app.card("t1").find("partner-source").textContent, /unavailable/);
+  assert.match(app.card("t6").find("partner-metrics").textContent, /7/);
+});
+
 test("search and private workflow filtering use registry data", async () => {
   const app = await start();
   app.nodes.get("partner-search").value = "150649";

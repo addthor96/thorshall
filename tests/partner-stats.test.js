@@ -45,6 +45,24 @@ test("registry owns fixed numbered partner identities and rejects inherited or u
   assert.ok(Object.isFrozen(partners.t2));
 });
 
+test("partner report failures log a fixed category without campaign, credential or response data", async t => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const cases = [
+    ["rate limit", async () => response("private data", 429)],
+    ["authorization", async () => response("private data", 403)],
+    ["upstream error", async () => response("private data", 500)],
+    ["invalid report", async () => response({ message: "private data" })],
+    ["request failed", async () => { throw Error("private data"); }]
+  ];
+  for (const [category, fetchImpl] of cases) {
+    const result = await createHandler(options({ fetchImpl }))(event());
+    assert.equal(result.statusCode, 502);
+    assert.doesNotMatch(result.body, /private data|test-token/);
+    assert.deepEqual(warn.mock.calls.at(-1)?.arguments, ["Partner report unavailable", category]);
+  }
+  assert.equal(warn.mock.calls.length, cases.length);
+});
+
 test("date ranges are UTC and monthly boundaries don't retain the old day", () => {
   const expected = {
     today: "2026-10-10T00:00:00.000Z",

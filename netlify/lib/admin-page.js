@@ -21,7 +21,7 @@ function renderAdminPage() {
   <link rel="stylesheet" href="/assets/hall-profile.css?v=20261222-pair">
   <script defer src="/assets/hall-nav.js?v=20261222-nav3"></script>
   <script defer src="/assets/hall-profile.js?v=20261222-hall2"></script>
-  <script src="/assets/admin.js?v=20261222-drafts" defer></script>
+  <script src="/assets/admin.js?v=20261222-reports" defer></script>
   <script src="/assets/rainbet-tips.js?v=20261221-paste2" defer></script>
   <script src="/assets/admin-giveaways.js?v=20261222-review" defer></script>
 </head>

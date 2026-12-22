@@ -54,47 +54,60 @@ function verifyAssets(files, read) {
   if (missing.size) throw Error('Missing public assets:\n' + [...missing].join('\n'));
 }
 
-function stage(root, output) {
-  // Allow repeat builds without ever publishing stray files from an older output.
-  if (fs.existsSync(output)) {
-    if (!fs.lstatSync(output).isDirectory()) throw Error('Use a clean dist directory for publishing.');
-    for (const entry of fs.readdirSync(output, {recursive:true, withFileTypes:true})) {
-      if (entry.isDirectory()) continue;
-      const file = path.relative(output, path.join(entry.parentPath, entry.name)).split(path.sep).join('/');
-      // A reused dist may still contain a previous release's copies.
-      if (entry.isFile() && retired.has(file) && path.resolve(output) === path.resolve(root, 'dist')) {
-        fs.unlinkSync(path.join(output, file));
-        continue;
-      }
-      if (!entry.isFile() || !isPublic(file) || !fs.lstatSync(path.join(root, file), {throwIfNoEntry:false})?.isFile()) {
-        throw Error('Use a clean dist directory for publishing.');
-      }
+// Use a relative walk for both the checkout and any retained output.
+// Never follow a symlink from a deploy directory to another directory.
+function walk(base, folder, source, visit) {
+  for (const entry of fs.readdirSync(path.join(base, folder), {withFileTypes:true})) {
+    const file = folder ? folder + '/' + entry.name : entry.name;
+    if (entry.isDirectory()) {
+      if (!source || folder || publicFolders.has(file)) walk(base, file, source, visit);
+    } else if (!source || isPublic(file)) {
+      if (!entry.isFile()) throw Error('Use a clean dist directory for publishing.');
+      visit(file);
     }
   }
+}
+
+function stage(root, output, tracked) {
+  // Netlify can add files during setup. Only publish repository files.
   const files = new Set();
-  function visit(folder) {
-    for (const entry of fs.readdirSync(path.join(root, folder), {withFileTypes:true})) {
-      const file = folder ? folder + '/' + entry.name : entry.name;
-      if (entry.isDirectory() && (folder || publicFolders.has(file))) visit(file);
-      if (!entry.isFile() || !isPublic(file)) continue;
-      const dest = path.join(output, file);
-      fs.mkdirSync(path.dirname(dest), {recursive:true});
-      fs.copyFileSync(path.join(root, file), dest);
-      if (!fs.statSync(dest).size) throw Error('Empty public file: ' + file);
-      files.add(file);
-    }
-  }
-  visit('');
-  for (const file of [...publicRootFiles, 'index.html', '404.html', 'contact.html', 'join.html']) {
+  walk(root, '', true, file => {
+    if (!tracked || tracked.has(file)) files.add(file);
+  });
+  const required = new Set([...publicRootFiles, 'index.html', '404.html', 'contact.html', 'join.html']);
+  if (tracked) for (const file of tracked) if (isPublic(file)) required.add(file);
+  for (const file of required) {
     if (!files.has(file)) throw Error('Missing site file: ' + file);
   }
-  verifyAssets(files, file => fs.readFileSync(path.join(files.has(file) ? output : root, file), 'utf8'));
+  for (const file of files) {
+    if (!fs.statSync(path.join(root,file)).size) throw Error('Empty public file: ' + file);
+  }
+  verifyAssets(files, file => fs.readFileSync(path.join(root, file), 'utf8'));
+  if (fs.existsSync(output)) {
+    if (!fs.lstatSync(output).isDirectory()) throw Error('Use a clean dist directory for publishing.');
+    walk(output, '', false, file => {
+      if (files.has(file)) return;
+      if (retired.has(file) && path.resolve(output) === path.resolve(root, 'dist')) {
+        fs.unlinkSync(path.join(output,file));
+        return;
+      }
+      throw Error('Use a clean dist directory for publishing.');
+    });
+  }
+  for (const file of files) {
+    const dest = path.join(output,file);
+    fs.mkdirSync(path.dirname(dest), {recursive:true});
+    fs.copyFileSync(path.join(root,file),dest);
+  }
   return files.size;
 }
 
 if (require.main === module) {
   const root = path.resolve(__dirname, '../..');
-  console.log('Prepared', stage(root, path.join(root, 'dist')), 'static files.');
+  const tracked = fs.existsSync(path.join(root,'.git'))
+    ? new Set(require('node:child_process').execFileSync('git',['ls-files','-z'],{cwd:root,encoding:'utf8'}).split('\0').filter(Boolean))
+    : undefined;
+  console.log('Prepared', stage(root, path.join(root, 'dist'), tracked), 'static files.');
 }
 
 module.exports = {isPublic, stage, verifyAssets};
