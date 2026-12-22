@@ -58,7 +58,7 @@ test('deploy checks cover responsive images, styles, dynamic imports, videos and
   }
 });
 
-test('repeated deploy builds retain the public files and reject empty or leftover files', t=>{
+test('repeated builds replace the entire dist tree and preserve the last good output on failure', t=>{
   const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'thorshall-stage-'));
   t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
   const out=path.join(temp,'dist');
@@ -94,9 +94,43 @@ test('repeated deploy builds retain the public files and reject empty or leftove
   assert.equal(fs.readFileSync(path.join(out,'assets/start.js'),'utf8'),'second');
   put('assets/start.js','');
   assert.throws(()=>stage(temp,out),/Empty public file/);
+  assert.equal(fs.readFileSync(path.join(out,'assets/start.js'),'utf8'),'second');
   put('assets/start.js','restored');
   put('dist/old.html','leftover');
-  assert.throws(()=>stage(temp,out),/clean dist/);
+  put('dist/assets/old.js','leftover');
+  put('dist/.cache/status','leftover');
+  put('dist/.env','leftover');
+  assert.equal(stage(temp,out,tracked),10);
+  for(const file of ['old.html','assets/old.js','.cache','.env']) {
+    assert.ok(!fs.existsSync(path.join(out,file)),file);
+  }
+  assert.equal(fs.readFileSync(path.join(out,'assets/start.js'),'utf8'),'restored');
+  const outside = path.join(temp,'other');
+  put('other/keep.txt','keep');
+  assert.throws(()=>stage(temp,outside),/dist/);
+  assert.equal(fs.readFileSync(path.join(outside,'keep.txt'),'utf8'),'keep');
+  const originalRename = fs.renameSync;
+  const rename = t.mock.method(fs,'renameSync',(from,to)=>{
+    if (to === out && path.basename(from) === 'next') throw Error('swap failed');
+    return originalRename(from,to);
+  });
+  put('assets/start.js','new');
+  assert.throws(()=>stage(temp,out,tracked),/swap failed/);
+  rename.mock.restore();
+  assert.equal(fs.readFileSync(path.join(out,'assets/start.js'),'utf8'),'restored');
+  assert.ok(!fs.readdirSync(temp).some(name=>name.startsWith('.hall-stage-')));
+  fs.renameSync(out,path.join(temp,'last-good'));
+  put('dist','file not a directory');
+  assert.throws(()=>stage(temp,out),/dist/);
+  assert.equal(fs.readFileSync(out,'utf8'),'file not a directory');
+  fs.unlinkSync(out);
+  // On Windows creating a directory link can require special permissions.
+  if (process.platform !== 'win32') {
+    fs.symlinkSync(outside,out,'dir');
+    assert.throws(()=>stage(temp,out),/dist/);
+    assert.ok(fs.lstatSync(out).isSymbolicLink());
+  }
+  assert.equal(fs.readFileSync(path.join(outside,'keep.txt'),'utf8'),'keep');
 });
 
 test('contact aliases and all numbered campaign pages keep their intended destinations', () => {

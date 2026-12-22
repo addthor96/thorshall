@@ -54,24 +54,28 @@ function verifyAssets(files, read) {
   if (missing.size) throw Error('Missing public assets:\n' + [...missing].join('\n'));
 }
 
-// Use a relative walk for both the checkout and any retained output.
-// Never follow a symlink from a deploy directory to another directory.
-function walk(base, folder, source, visit) {
+// Read the checkout only. Previous builds must never contribute files.
+function walk(base, folder, visit) {
   for (const entry of fs.readdirSync(path.join(base, folder), {withFileTypes:true})) {
     const file = folder ? folder + '/' + entry.name : entry.name;
     if (entry.isDirectory()) {
-      if (!source || folder || publicFolders.has(file)) walk(base, file, source, visit);
-    } else if (!source || isPublic(file)) {
-      if (!entry.isFile()) throw Error('Use a clean dist directory for publishing.');
+      if (folder || publicFolders.has(file)) walk(base, file, visit);
+    } else if (isPublic(file)) {
+      if (!entry.isFile()) throw Error('Expected a regular site file: ' + file);
       visit(file);
     }
   }
 }
 
 function stage(root, output, tracked) {
+  root = path.resolve(root);
+  if (path.resolve(output) !== path.join(root, 'dist')) throw Error('Output must be the project dist directory.');
+  output = path.join(root, 'dist');
+  const existing = fs.lstatSync(output,{throwIfNoEntry:false});
+  if (existing && !existing.isDirectory()) throw Error('Refusing to replace a linked or non-directory dist.');
   // Netlify can add files during setup. Only publish repository files.
   const files = new Set();
-  walk(root, '', true, file => {
+  walk(root, '', file => {
     if (!tracked || tracked.has(file)) files.add(file);
   });
   const required = new Set([...publicRootFiles, 'index.html', '404.html', 'contact.html', 'join.html']);
@@ -83,21 +87,31 @@ function stage(root, output, tracked) {
     if (!fs.statSync(path.join(root,file)).size) throw Error('Empty public file: ' + file);
   }
   verifyAssets(files, file => fs.readFileSync(path.join(root, file), 'utf8'));
-  if (fs.existsSync(output)) {
-    if (!fs.lstatSync(output).isDirectory()) throw Error('Use a clean dist directory for publishing.');
-    walk(output, '', false, file => {
-      if (files.has(file)) return;
-      if (retired.has(file) && path.resolve(output) === path.resolve(root, 'dist')) {
-        fs.unlinkSync(path.join(output,file));
-        return;
+  // Build alongside dist on the same filesystem. Keep the previous version
+  // until the fresh tree is complete and can take its place.
+  const scratch = fs.mkdtempSync(path.join(root,'.hall-stage-'));
+  const next = path.join(scratch,'next');
+  const previous = path.join(scratch,'previous');
+  let preserveBackup = false;
+  try {
+    for (const file of files) {
+      const dest = path.join(next,file);
+      fs.mkdirSync(path.dirname(dest), {recursive:true});
+      fs.copyFileSync(path.join(root,file),dest);
+    }
+    if (existing) fs.renameSync(output,previous);
+    try {
+      fs.renameSync(next,output);
+    } catch (error) {
+      if (existing) {
+        preserveBackup = true;
+        fs.renameSync(previous,output);
+        preserveBackup = false;
       }
-      throw Error('Use a clean dist directory for publishing.');
-    });
-  }
-  for (const file of files) {
-    const dest = path.join(output,file);
-    fs.mkdirSync(path.dirname(dest), {recursive:true});
-    fs.copyFileSync(path.join(root,file),dest);
+      throw error;
+    }
+  } finally {
+    if (!preserveBackup) fs.rmSync(scratch,{recursive:true,force:true});
   }
   return files.size;
 }
