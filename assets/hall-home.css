@@ -69,15 +69,19 @@ button:focus-visible {outline:3px solid var(--gold);outline-offset:5px}
 #hall-main::after {content:"";z-index:-1;background-image:var(--grain);mix-blend-mode:overlay;opacity:.14}
 .th-scene .th-inner {display:flex;align-items:center;justify-content:center;min-height:clamp(328px,26vw,485px)}
 .th-copy {display:flex;flex-direction:column;align-items:center;gap:27px;padding:28px 0 52px}
-.th-counter {text-align:center}
+/* Reserve the same line for loading, the amount, or a temporary outage. */
+.th-counter {
+  display:grid;grid-template-rows:auto calc(1em + 2px);place-items:center;
+  text-align:center;font-size:clamp(84px,9.2vw,160px)
+}
 .th-total-label {display:flex;align-items:center;justify-content:center;gap:16px;color:#ffe4b1;font:650 clamp(14px,1.17vw,19px)/1.5 "Segoe UI",sans-serif;letter-spacing:.235em;text-transform:uppercase;text-shadow:0 1px 6px #090502}
 .th-total-label::before,.th-total-label::after,.th-knot::before,.th-knot::after {
   content:"";height:1px;width:clamp(35px,4.7vw,82px);background:linear-gradient(90deg,transparent,#f3c97e);
 }
 .th-total-label::after,.th-knot::after {transform:rotate(180deg)}
 #hall-total {
-  display:inline-flex;position:relative;align-items:baseline;margin-top:2px;
-  white-space:nowrap;letter-spacing:-.042em;font:700 clamp(84px,9.2vw,160px)/1 "Times New Roman",serif;
+  grid-area:2/1;display:inline-flex;position:relative;align-items:baseline;margin-top:2px;
+  white-space:nowrap;letter-spacing:-.042em;font:700 1em/1 "Times New Roman",serif;
   color:#ffda83;font-variant-numeric:lining-nums tabular-nums;
   filter:drop-shadow(0 2px 0 #754508) drop-shadow(0 4px 7px #07060580)
 }
@@ -93,7 +97,8 @@ button:focus-visible {outline:3px solid var(--gold);outline-offset:5px}
   clip-path:polygon(50% 0%,54% 42%,99% 50%,54% 55%,50% 100%,45% 55%,0 50%,45% 44%)
 }
 
-#total-status {display:block;color:var(--dim);font-size:13px}
+.th-counter[data-unavailable] #hall-total {visibility:hidden}
+#total-status {grid-area:2/1;color:#f5e7cc;font-size:14px;text-shadow:0 1px 5px #02060b}
 #total-status[hidden]{display:none}
 
 .th-knot {width:min(1280px,94%);margin:auto;display:flex;align-items:center;justify-content:center;gap:7px;color:#f9cd7e}
@@ -177,7 +182,7 @@ button:focus-visible {outline:3px solid var(--gold);outline-offset:5px}
 @media(max-width:900px){
  .th-copy {gap:20px;padding:25px 0 48px}
  .th-scene .th-inner {min-height:305px}
- #hall-total {font-size:9.7vw}
+ .th-counter {font-size:9.7vw}
  .rewards {display:block}
  .benefits {display:grid;grid-template-rows:auto;grid-template-columns:40% 60%;padding-bottom:18px;gap:0}
  .benefits::before {top:auto;bottom:0}
@@ -197,7 +202,7 @@ button:focus-visible {outline:3px solid var(--gold);outline-offset:5px}
  .th-scene .th-inner {align-items:flex-end;min-height:320px}
  .th-total-label {font-size:12px;letter-spacing:.17em;gap:10px}
  .th-total-label::before,.th-total-label::after {width:22px}
- #hall-total {font-size:clamp(54px,10.1vw,74px)}
+ .th-counter {font-size:clamp(54px,10.1vw,74px)}
  .rewards {margin-top:12px}
  .benefits {grid-template-columns:37% 63%}
  .benefits::after {right:63%}
@@ -212,7 +217,7 @@ button:focus-visible {outline:3px solid var(--gold);outline-offset:5px}
  .th-copy {gap:15px;padding:0 0 25px}
  .th-total-label {letter-spacing:.17em;gap:12px}
  .th-total-label::before,.th-total-label::after {width:10vw}
- #hall-total {font-size:clamp(64px,18vw,88px)}
+ .th-counter {font-size:clamp(64px,18vw,88px)}
  #hall-total.th-long-total {font-size:10vw}
  #hall-total.th-largest-total {font-size:8vw}
  .th-primary {min-width:164px;min-height:46px;padding:0 20px;font-size:16px}
@@ -351,8 +356,6 @@ button:focus-visible {outline:3px solid var(--gold);outline-offset:5px}
 .board-launch{text-align:center;padding:clamp(60px,9vw,140px) 0 100px}.board-launch img{width:clamp(126px,13vw,198px)}
 .board-launch h1{font:500 clamp(40px,6vw,82px)/1.15 Georgia,serif;letter-spacing:-.045em;margin:15px 0 24px}.board-launch .th-eyebrow{justify-content:center;margin:0}.board-launch p{margin:26px 0;color:#d8e0eb;font-size:16px}
 @media(max-width:740px){.launch-strip :is(section,a){flex-direction:column;gap:8px;justify-content:flex-start}.launch-strip h2{font-size:clamp(17px,4.6vw,24px)}.launch-strip img{width:min(23vw,110px)}.launch-tag{font-size:10px;padding:3px 6px}.launch-strip{padding:15px 0 6px}}
-
-.th-counter[data-unavailable]{visibility:hidden}
 
 /* The image and the effects share one crop. The static texture is small,
    and only the opacity and transform of each narrow band change. */

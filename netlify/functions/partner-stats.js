@@ -72,32 +72,60 @@ function parseMetricValue(value, depth = 0) {
   return result;
 }
 
-function parseCandidate(candidate) {
-  if (Array.isArray(candidate)) {
-    if (!candidate.length) return null;
-    const named = {};
-    for (const entry of candidate) {
-      if (!isObject(entry)) continue;
-      const name = entry.name || entry.key || entry.column;
-      const field = ALIASES[name] || name;
-      if (!Object.hasOwn(FIELD_MAP, field)) continue;
-      if (Object.hasOwn(named, field)) throw new Error("Duplicate report metric");
-      named[field] = parseMetricValue(Object.hasOwn(entry, "value") ? entry.value : entry.amount);
+// Both plain objects and inline named cells are used by the reporting API.
+// Keep the campaign dimension until the requested row has been selected.
+function reportRow(raw, expected) {
+  if (isObject(raw)) return raw;
+  if (!Array.isArray(raw) || !raw.length) throw new Error("Invalid report row");
+  const row = Object.create(null);
+  for (const cell of raw) {
+    if (!isObject(cell)) throw new Error("Invalid report cell");
+    checkScope(cell, expected);
+    const keys = ["name", "key", "column"].filter(key => Object.hasOwn(cell, key));
+    const key = cell[keys[0]];
+    if (keys.length !== 1 || typeof key !== "string" || !key || Object.hasOwn(row, key)
+        || Object.hasOwn(cell, "value") === Object.hasOwn(cell, "amount")) throw new Error("Ambiguous report cell");
+    row[key] = Object.hasOwn(cell, "value") ? cell.value : cell.amount;
+  }
+  return row;
+}
+
+function metricsOf(row) {
+  const metrics = {};
+  for (const [key, value] of Object.entries(row)) {
+    const name = Object.hasOwn(ALIASES, key) ? ALIASES[key] : key;
+    if (!Object.hasOwn(FIELD_MAP, name)) continue;
+    const field = FIELD_MAP[name];
+    if (Object.hasOwn(metrics, field)) throw new Error("Duplicate report metric");
+    metrics[field] = parseMetricValue(value);
+  }
+  if (!CORE.every(name => metrics[FIELD_MAP[name]] != null)) throw new Error("Incomplete report totals");
+  return Object.fromEntries(Object.values(FIELD_MAP).map(key => [key, metrics[key] ?? null]));
+}
+
+function campaignOf(row) {
+  const fields = ["campaign_id", "campaignId"].filter(key => Object.hasOwn(row, key));
+  if (!fields.length) return null;
+  const id = row[fields[0]];
+  if (fields.length !== 1 || !(typeof id === "string" || Number.isSafeInteger(id)) ||
+      !/^[1-9]\d*$/.test(String(id))) throw new Error("Invalid campaign");
+  return String(id);
+}
+
+function checkScope(row, expected) {
+  for (const source of [row, row.meta, row.filters, row.meta?.filters]) {
+    if (!isObject(source)) continue;
+    const id = campaignOf(source);
+    if (hasErrors(source) || (id && id !== expected) ||
+        ["account", "all", "all_campaigns"].includes(String(source.scope).toLowerCase())) throw new Error("Report scope mismatch");
+    for (const name of ["campaign_ids", "campaign_ids[]", "campaignIds"]) {
+      if (!Object.hasOwn(source, name)) continue;
+      const ids = source[name];
+      if (!Array.isArray(ids) || ids.length !== 1 || campaignOf({ campaign_id: ids[0] }) !== expected) {
+        throw new Error("Campaign filter mismatch");
+      }
     }
-    if (Object.keys(named).length) return named;
-    return candidate.length === 1 ? parseCandidate(candidate[0]) : null;
   }
-  if (!isObject(candidate)) return null;
-  const result = {};
-  for (const field of COLUMNS) {
-    if (Object.hasOwn(candidate, field)) result[field] = parseMetricValue(candidate[field]);
-  }
-  for (const [alias, field] of Object.entries(ALIASES)) {
-    if (!Object.hasOwn(result, field) && Object.hasOwn(candidate, alias)) {
-      result[field] = parseMetricValue(candidate[alias]);
-    }
-  }
-  return Object.keys(result).length ? result : null;
 }
 
 function hasErrors(object) {
@@ -123,6 +151,7 @@ function reportEnvelopes(data) {
       if (isObject(current[key])) queue.push(current[key]);
     }
   }
+  if (queue.length) throw new Error("Too many report containers");
   return result;
 }
 
@@ -157,23 +186,65 @@ function explicitlyEmpty(envelopes) {
   });
 }
 
-function extractReportMetrics(data) {
+function extractReportMetrics(data, expected) {
   const envelopes = reportEnvelopes(data);
+  let totals, groups, namedGroups = false;
   for (const envelope of envelopes) {
-    for (const candidate of [envelope.totals?.data, envelope.totals, envelope.summary]) {
-      const raw = parseCandidate(candidate);
-      if (!raw) continue;
-      if (!CORE.every(field => Object.hasOwn(raw, field) && raw[field] !== null)) {
-        throw new Error("Incomplete report totals");
-      }
-      // Missing or explicitly null optional columns remain unavailable;
-      // parseMetricValue has already rejected malformed numeric values.
-      const metrics = Object.fromEntries(Object.values(FIELD_MAP).map(field => [field, null]));
-      for (const [source, value] of Object.entries(raw)) metrics[FIELD_MAP[source]] = value;
-      return metrics;
+    checkScope(envelope, expected);
+    for (const page of [envelope, envelope.pagination, envelope.meta?.pagination]) {
+      if (!isObject(page)) continue;
+      if ((Object.hasOwn(page, "current_page") && Number(page.current_page) !== 1) ||
+          (Object.hasOwn(page, "total_pages") && Number(page.total_pages) !== 1 &&
+           !(Number(page.total_pages) === 0 && Number(envelope.total_count) === 0))) throw new Error("Partial report");
+    }
+    for (const candidate of [envelope.totals, envelope.summary]) {
+      if (candidate === undefined) continue;
+      if (isObject(candidate)) checkScope(candidate, expected);
+      let raw = candidate?.data ?? candidate;
+      if (Array.isArray(raw) && !raw.length) continue;
+      if (totals) throw new Error("Ambiguous totals");
+      if (Array.isArray(raw) && raw.length === 1) raw = raw[0];
+      const row = reportRow(raw, expected);
+      checkScope(row, expected);
+      totals = metricsOf(row);
+    }
+    for (const rows of [envelope.rows, envelope.data, envelope.result]) {
+      if (!Array.isArray(rows) || !rows.length) continue;
+      if (groups) throw new Error("Ambiguous groups");
+      namedGroups = rows.some(Array.isArray);
+      if (namedGroups && !rows.every(Array.isArray)) throw new Error("Mixed report formats");
+      groups = rows.map(row => reportRow(row, expected));
     }
   }
-  if (explicitlyEmpty(envelopes)) {
+  if (totals) {
+    // Older ungrouped responses contain totals and sometimes one detail row.
+    // A grouped response can also contain account-wide grand totals.
+    const grouped = envelopes.some(item => [item, item.meta, item.filters, item.meta?.filters]
+      .some(source => [source?.group_by, source?.["group_by[]"]].some(value => [value].flat().includes("campaign"))));
+    if (grouped && !groups) throw new Error("Missing campaign groups");
+    if (!groups) return totals;
+    if (groups.length === 1 && !campaignOf(groups[0])) {
+      checkScope(groups[0], expected);
+      if (grouped) throw new Error("Missing campaign");
+      // A single inline row with no grouping is sometimes the aggregate itself.
+      if (namedGroups) {
+        const metrics = metricsOf(groups[0]);
+        if (Object.keys(metrics).some(key => metrics[key] !== totals[key])) throw new Error("Unscoped inline row");
+      }
+      return totals;
+    }
+    const ids = groups.map(campaignOf);
+    if (ids.includes(null) || new Set(ids).size !== ids.length) throw new Error("Ambiguous campaign rows");
+    const selected = groups[ids.indexOf(expected)];
+    if (!selected || ["date", "brand_id", "promo_id", "player_id"].some(key => Object.hasOwn(selected, key))) {
+      throw new Error("Campaign total missing");
+    }
+    checkScope(selected, expected);
+    const metrics = metricsOf(selected);
+    if (groups.length === 1 && Object.keys(metrics).some(key => metrics[key] !== totals[key])) throw new Error("Campaign totals disagree");
+    return metrics;
+  }
+  if (!groups && explicitlyEmpty(envelopes)) {
     return Object.fromEntries(Object.values(FIELD_MAP).map(field => [field, 0]));
   }
   throw new Error("Report totals not found");
@@ -211,7 +282,7 @@ async function fetchPartnerReport(partner, range, token, fetchImpl, wait) {
       if ([401, 403].includes(response.status) && index + 1 < candidates.length) continue;
       if (!response.ok) throw new Error("Report request failed");
       const data = JSON.parse(await response.text());
-      return extractReportMetrics(data);
+      return extractReportMetrics(data, partner.campaignId);
     } finally {
       clearTimeout(timeout);
     }

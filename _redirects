@@ -19,6 +19,10 @@ http://gentle-mandazi-f0e944.netlify.app/* https://thorshall.gg/:splat 301!
 /tests/* /404.html 404!
 /docs/* /404.html 404!
 # Numbered partner dashboards use one protected template; add an explicit route per assigned code.
+# The historical Sharma alias maps to the Arshan campaign in join.html.
+# Keep the same authenticated report. This alias is unrelated to T5.
+/Sharma-stats1 /arshan-stats1 302!
+/Sharma-stats1.html /arshan-stats1 302!
 /t1-dashboard.html /t1-dashboard 301!
 /t1-dashboard /.netlify/functions/partner-dashboard?partner=t1 200!
 /t2-dashboard.html /t2-dashboard 301!
@@ -48,6 +52,8 @@ http://gentle-mandazi-f0e944.netlify.app/* https://thorshall.gg/:splat 301!
 /guides /info 301!
 /guide /info 301!
 /guide.html /info 301!
+/rainbet-solana-deposit-guide /info 301!
+/rainbet-solana-deposit-guide.html /info 301!
 # Retired recruitment forms now use the Contact topic.
 /creators /contact 302!
 /creators.html /contact 302!
@@ -60,6 +66,7 @@ http://gentle-mandazi-f0e944.netlify.app/* https://thorshall.gg/:splat 301!
 /leaderboard.html /leaderboard 301!
 /partners.html /partners 301!
 /affiliate-disclosure.html /affiliate-disclosure 301!
+/privacy.html /privacy 301!
 /about.html / 301!
 /about / 301!
 /contact.html /contact 301!

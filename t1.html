@@ -693,7 +693,7 @@
   <footer>
     <div class="shell responsible">
       <span class="age">18+</span>
-      <span>18+ only. Gamble responsibly. Ensure online gaming is legal in your jurisdiction.</span>
+      <span>18+ only. Gamble responsibly. Ensure online gaming is legal in your jurisdiction. <a href="/affiliate-disclosure" style="color:inherit;text-decoration:underline">Affiliate disclosure</a></span>
     </div>
   </footer>
 
@@ -761,7 +761,6 @@
 
   <script>
     (function(){
-      const promoDestination = 'https://playrainbet.com/t5cni9vfb';
       const referralDestination = 'https://rainbet.com?r=thorshall';
       const clickForm = document.getElementById('t1RainbetClickForm');
       const promoLinks = document.querySelectorAll('[data-rainbet-link]');
@@ -786,13 +785,14 @@
       }
 
       promoLinks.forEach(function(link){
-        link.addEventListener('click', async function(event){
+        link.addEventListener('click', function(){
           if (!clickForm) return;
-          event.preventDefault();
 
           const formData = new FormData(clickForm);
           formData.set('button_location', link.dataset.buttonLocation || 'unknown');
           formData.set('clicked_at', new Date().toISOString());
+          // The anchor handles navigation immediately, even if tracking never responds.
+          postNetlifyForm(formData).catch(function(){});
 
           if (typeof gtag === 'function') {
             gtag('event', 'rainbet_outbound_click', {
@@ -802,14 +802,6 @@
               button_location: link.dataset.buttonLocation || 'unknown'
             });
           }
-
-          try {
-            await postNetlifyForm(formData);
-          } catch (error) {
-            // The destination remains available even if analytics is temporarily unavailable.
-          }
-
-          window.location.href = promoDestination;
         });
       });
 

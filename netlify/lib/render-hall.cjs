@@ -50,7 +50,7 @@ function header(page) {
     link('/contact',label('Contact','Samband'),page==='contact-thanks')
   ];
   return '<header id="th-head" lang="'+(is?'is':'en')+'"><div class="th-bar">'+
-    '<a class="th-brand" href="/" aria-label="Thor’s Hall"><img src="/img/hall-hammer.png" width="54" height="54" alt=""><span>THOR’S HALL</span></a>'+
+    '<a class="th-brand" href="/" aria-label="Thor’s Hall"><img src="/img/hall-hammer.png" srcset="/favicon-96x96.png 96w, /android-chrome-192x192.png 192w" sizes="54px" width="54" height="54" alt=""><span>THOR’S HALL</span></a>'+
     '<nav id="th-links" aria-label="'+label('Main navigation','Aðalvalmynd')+'">'+primary.join('')+'</nav>'+
     '<div class="th-right">'+
     '<a id="th-channel" data-status="unknown" href="'+twitch+'" target="_blank" rel="noopener noreferrer" title="4ddthor · Twitch"><i aria-hidden="true"></i><span>Twitch</span></a>'+

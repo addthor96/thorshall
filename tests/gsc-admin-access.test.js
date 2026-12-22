@@ -54,6 +54,25 @@ test("Search Console accepts the site admin password and signs out of the shared
     /^th_stats_session=;.*Max-Age=0/.test(logout.headers["Set-Cookie"]));
 });
 
+test("Search Console labels provisional dates from the daily report only", async () => {
+  const cookie=auth.COOKIE_NAME+"="+auth.createSession("admin");
+  for (const key of ["first_incomplete_date","firstIncompleteDate"]) {
+    let marker;
+    globalThis.fetch.mock.mockImplementation(async (url,args)=>{
+      if (String(url).endsWith("/token")) return Response.json({access_token:"fixture-access"});
+      if (args?.body && JSON.parse(args.body).dimensions?.includes("date")) {
+        marker=JSON.parse(args.body).endDate;
+        return Response.json({metadata:{[key]:marker}});
+      }
+      return Response.json({});
+    });
+    const result=await report(get(cookie));
+    assert.equal(result.statusCode,200);
+    assert.ok(marker);
+    assert.equal(JSON.parse(result.body).period.firstIncompleteDate,marker);
+  }
+});
+
 test("site admin sessions work without a separate Search Console password", async () => {
   delete process.env.DASHBOARD_PASSWORD;
   await checkAccess(auth.COOKIE_NAME + "=" + auth.createSession("admin"), true);

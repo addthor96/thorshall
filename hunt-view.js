@@ -130,7 +130,8 @@
   }
   function showError(title,message,login){if(!overlay&&document.dispatchEvent&&typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('hunt:unavailable'));if(overlayMotion){overlayMotion.destroy();overlayMotion=null;}container.innerHTML=overlay?'<div class="overlay-error">'+esc(title)+'<p>'+esc(message)+'</p></div>':'<div class="access-screen"><div><span class="eyebrow">Thor’s Hall · Bonus hunts</span><h1>'+esc(title)+'</h1><p>'+esc(message)+'</p>'+(login?'<a class="button primary" href="/">Return home</a>':'')+'</div></div>';fitOverlay();}
   async function poll(){
-    if(inFlight)return;clearTimeout(timer);var interval=overlay?3000:5000;
+    if(inFlight || (!overlay && document.hidden))return;
+    clearTimeout(timer);var interval=overlay?3000:5000;
     if(overlay&&!token){showError('Connect your stream overlay','Copy the OBS link from the private hunt manager.');return;}
     var controller=new AbortController(),abortTimer=setTimeout(function(){controller.abort();},15000);inFlight=true;
     try{
@@ -140,7 +141,7 @@
       if(data.revision!==revision||!lastState){lastState=data.state;lastPredictionWindows=data.predictionWindows&&typeof data.predictionWindows==='object'?data.predictionWindows:{};revision=data.revision;if(overlay)renderOverlay(data.state);else renderViewer(data.state);}
       failures=0;var label=document.getElementById('sync-label');if(label){label.textContent='';label.hidden=true;}
     }catch(error){failures++;if(!lastState)showError('Connecting to the hunt…','The tracker will retry automatically.');else{var label=document.getElementById('sync-label');if(label){label.textContent='Reconnecting. Showing the last saved results.';label.hidden=false;}}interval=Math.min(30000,interval*Math.pow(2,Math.min(failures,3)));}
-    finally{clearTimeout(abortTimer);inFlight=false;timer=setTimeout(poll,interval);}
+    finally{clearTimeout(abortTimer);inFlight=false;if(overlay || !document.hidden)timer=setTimeout(poll,interval);}
   }
   if(!overlay){
     container.addEventListener('click',function(event){
@@ -149,6 +150,12 @@
     });
     window.addEventListener('hashchange',function(){if(lastState)renderViewer(lastState);});
   }
-  window.addEventListener('resize',function(){fitOverlay();if(!overlay)cardNavigation();});window.addEventListener('online',poll);document.addEventListener('visibilitychange',function(){if(!document.hidden)poll();});poll();
+  window.addEventListener('resize',function(){fitOverlay();if(!overlay)cardNavigation();});
+  window.addEventListener('online',poll);
+  document.addEventListener('visibilitychange',function(){
+    if(!document.hidden)poll();
+    else if(!overlay)clearTimeout(timer);
+  });
+  poll();
 })();
 

@@ -177,6 +177,18 @@
     }
     if (!batch || sequence !== generation || locked || leaving) return;
     if (!batch.length) { message("No completed outgoing tips found."); return; }
+    // Preserve one-paste entry for normal batches. Larger batches can push
+    // records outside the 20 entries that the owner can review and undo.
+    if (batch.length > 20) {
+      const minor = batch.reduce((sum, row) => sum + BigInt(row.amount.replace(".", "")), 0n);
+      const warning = "This paste contains " + batch.length + " completed tips totaling " + money(minor) +
+        " before checking for previously recorded tips. Only the 20 most recent entries have an Undo button. Import this batch?";
+      if (!window.confirm(warning)) {
+        message("Import cancelled. No tips were added.");
+        tips.focus();
+        return;
+      }
+    }
     pending = { method: "POST", body: { tips: batch } };
     return savePending();
   }

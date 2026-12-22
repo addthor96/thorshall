@@ -42,7 +42,7 @@ async function start(handler, options = {}) {
     Object.assign(pageLocation, { href: next.href, pathname: next.pathname, search: next.search, hash: next.hash });
   } };
   if (options.observers) browser.IntersectionObserver = class { constructor(fn) { this.fn = fn; this.disconnected = false; observers.push(this); } observe() {} disconnect() { this.disconnected = true; } fire(visible) { this.fn([{ isIntersecting: visible }]); } };
-  const context = { document, window: browser, Intl, Map, Set, AbortController, Uint8Array, URL, URLSearchParams, Date: TestDate, location: pageLocation, sessionStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
+  const context = { document, window: browser, Intl, Map, Set, AbortController, Uint8Array, URL, URLSearchParams, Date: TestDate, location: pageLocation, sessionStorage: { get length() { return storage.size; }, key: i => [...storage.keys()][i] ?? null, getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
     setTimeout: (fn, ms) => { timers.set(++timerId, { fn, ms }); return timerId; }, clearTimeout: id => timers.delete(id),
     fetch: async (url, options) => {
       const call = { url, method: options.method, credentials: options.credentials, headers: clone(options.headers), body: options.body ? JSON.parse(options.body) : undefined, signal: options.signal }; calls.push(call);
@@ -133,14 +133,51 @@ test('initial recovery pauses hidden or offscreen and is disposed when selecting
 });
 
 test('a saved amount draft pauses initial recovery and remains available after manual refresh', async () => {
-  const storage = new Map([['thorshall-prediction-draft-v2:hunt-a', JSON.stringify({ amount: '123.45', savedAt: Date.now() })]]);
+  const storage = new Map([['thorshall-prediction-draft-v2:hunt-a', JSON.stringify({ viewerId: viewer.id, amount: '123.45', savedAt: Date.now() })]]);
   let reads = 0;
   const app = await start(() => { if (++reads === 1) throw new Error('Offline'); return response(summary()); }, { storage });
   await app.view(); assert.equal(app.timers.size, 0);
-  assert.equal(app.node('prediction-amount').value, '123.45');
+  assert.equal(app.node('prediction-amount').value, ''); // Wait for a verified viewer.
   app.byClass('prediction-refresh')[0].fire('click'); await app.settle();
   assert.equal(reads, 2); assert.equal(app.node('prediction-amount').value, '123.45');
   assert.equal(app.byClass('prediction-form')[0].hidden, false); assert.equal(app.timers.size, 0);
+});
+
+test('a draft survives a same-account reload, never a switch of Twitch identity between page loads', async () => {
+  const first = await start();
+  await first.view(); first.input('prediction-amount', '345.67');
+  const storage = first.storage;
+  const same = await start(null, { storage });
+  await same.view();
+  assert.equal(same.node('prediction-amount').value, '345.67');
+  const reply = deferred();
+  const second = await start(() => reply.promise, { storage });
+  await second.view();
+  assert.equal(second.node('prediction-amount').value, '');
+  reply.resolve(response(summary('hunt-a', { viewer: { ...viewer, id: '78901', login: 'second_user' } })));
+  await second.settle();
+  assert.equal(second.byClass('prediction-form')[0].hidden, false);
+  assert.equal(second.node('prediction-amount').value, '');
+  assert.equal(storage.size, 0);
+  assert.equal(second.calls.length, 1);
+});
+
+test('an unbound legacy draft cannot open an edit on another account', async () => {
+  const storage = new Map([['thorshall-prediction-draft-v2:hunt-a', JSON.stringify({ amount: '123.45', savedAt: Date.now() })]]);
+  const app = await start(() => response(summary('hunt-a', { mine: { amountMinor: 5000 } })), { storage });
+  await app.view();
+  assert.equal(app.node('prediction-amount').value, '');
+  assert.equal(app.byClass('prediction-form')[0].hidden, true);
+  assert.equal(storage.size, 0);
+});
+
+test('server-side viewer changes clear the previous draft even before the header catches up', async () => {
+  const app = await start((_, n) => response(summary('hunt-a', { viewer: n === 1 ? viewer : { ...viewer, id: '78009' } })));
+  await app.view(); app.input('prediction-amount', '32.10');
+  app.byClass('prediction-refresh')[0].fire('click'); await app.settle();
+  assert.equal(app.node('prediction-amount').value, '');
+  assert.equal(app.storage.size, 0);
+  assert.equal(app.byClass('prediction-form')[0].hidden, false);
 });
 
 test('clearing an unsaved new guess resumes roster refresh while an empty edit remains paused', async () => {
@@ -289,7 +326,8 @@ test('expired Twitch identity hides the form and keeps only the amount draft for
   assert.equal(app.byClass('prediction-form')[0].hidden, true);
   assert.equal(app.byClass('prediction-account')[0].hidden, true);
   assert.equal(app.byClass('prediction-twitch-login')[0].hidden, false);
-  assert.equal(app.node('prediction-amount').value, '678.90');
+  assert.equal(app.node('prediction-amount').value, '');
+  assert.equal(JSON.parse([...app.storage.values()][0]).amount, '678.90');
   assert.match(app.text(), /Your Twitch sign-in expired/);
   assert.equal(app.storage.size, 1);
   assert.equal(app.calls[1].body.username, undefined);
@@ -302,7 +340,12 @@ test('sign out uses the dedicated endpoint and clears saved account data in ever
     return response(summary('hunt-a', loggedIn ? { count: 1, mine: { username: viewer.login, amountMinor: 9500 } } : { viewer: null }));
   });
   await app.view(); assert.match(app.text(), /@thor_viewer · Saved for this hunt/);
+  app.byClass('prediction-edit')[0].fire('click');
+  app.input('prediction-amount', '1234.56');
+  app.storage.set('thorshall-prediction-draft-v2:previous-hunt', 'earlier');
+  app.storage.set('unrelated', 'keep');
   app.byClass('prediction-signout')[0].fire('click'); await app.settle();
+  assert.deepEqual([...app.storage], [['unrelated', 'keep']]);
   const logout = app.calls.find(call => call.url.includes('action=logout'));
   assert.equal(logout.url, '/.netlify/functions/hunt-twitch?action=logout');
   assert.equal(logout.method, 'POST'); assert.equal(logout.credentials, 'same-origin');
@@ -310,6 +353,59 @@ test('sign out uses the dedicated endpoint and clears saved account data in ever
   assert.deepEqual(logout.body, {});
   assert.doesNotMatch(app.text(), /@thor_viewer · Saved for this hunt/);
   assert.equal(app.byClass('prediction-twitch-login')[0].hidden, false);
+});
+
+test('confirmed sign-out clears paused edits and only prediction drafts before the next read completes', async () => {
+  const next = deferred();
+  const app = await start((_, n) => n === 1 ? response(summary('hunt-a', { mine: { amountMinor: 3250 } })) : next.promise);
+  await app.view();
+  app.byClass('prediction-edit')[0].fire('click');
+  app.input('prediction-amount', '83.21');
+  app.storage.set('thorshall-prediction-draft-v2:previous-hunt', 'earlier');
+  app.storage.set('unrelated', 'keep');
+  app.events.get('hall:viewer-change')();
+  assert.deepEqual([...app.storage], [['unrelated', 'keep']]);
+  assert.equal(app.node('prediction-amount').value, '');
+  assert.doesNotMatch(app.text(), /thor_viewer|32\.50/);
+  assert.equal(app.byClass('prediction-form')[0].hidden, true);
+  next.resolve(response(summary('hunt-a', { viewer: null })));
+  await app.settle();
+  assert.equal(app.byClass('prediction-login-prompt')[0].hidden, false);
+  assert.deepEqual(app.calls.map(c => c.method), ['GET', 'GET']);
+  assert.deepEqual([...app.timers.values()].map(t => t.ms), [60000]);
+});
+
+test('account changes refresh completed hunts and ignore a stale failed response', async () => {
+  const delayed = deferred();
+  const other = { id: '765432', login: 'new_viewer', displayName: 'New_Viewer' };
+  const app = await start((_, n) => n === 2 ? delayed.promise : response(summary('hunt-a', {
+    status: 'complete', accepting: false, viewer: n === 1 ? viewer : other
+  })));
+  await app.view('hunt-a', 'complete');
+  app.byClass('prediction-refresh')[0].fire('click');
+  app.events.get('hall:viewer-change')();
+  await app.settle();
+  assert.equal(app.calls[1].signal.aborted, true);
+  delayed.resolve({ status: 401, ok: false, json: async () => { throw new Error('Interrupted'); } });
+  await app.settle();
+  assert.equal(app.byClass('prediction-account-name')[0].textContent, '@new_viewer');
+  assert.equal(app.calls.length, 3);
+  assert.equal(app.timers.size, 0);
+});
+
+test('a profile confirmation from a previous Twitch viewer cannot retry a prediction', async () => {
+  const prompt = deferred();
+  const app = await start((call, n) => call.method === 'POST' ? response({ ok: false, needsProfile: true }, 422)
+    : response(summary('hunt-a', { viewer: n === 1 ? viewer : null })), { profile: { open: () => prompt.promise } });
+  await app.view(); app.input('prediction-amount', '50'); await app.submit();
+  app.events.get('hall:viewer-change')();
+  prompt.resolve(true);
+  await app.settle();
+  assert.deepEqual(app.calls.map(c => c.method), ['GET', 'POST', 'GET']);
+  assert.equal(app.byClass('prediction-account')[0].hidden, true);
+  assert.equal(app.node('prediction-amount').value, '');
+  assert.equal(app.node('prediction-message').textContent, '');
+  assert.doesNotMatch(app.text(), /thor_viewer/);
 });
 
 test('Twitch revalidation uses one server deadline, pauses hidden, and refreshes on return', async () => {

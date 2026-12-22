@@ -14,7 +14,12 @@
     bar.classList.toggle('th-expanded',open);
     toggle.setAttribute('aria-expanded',String(open));
   }
-  toggle.addEventListener('click', () => expand(!bar.classList.contains('th-expanded')));
+  toggle.addEventListener('click', event => {
+    const open=!bar.classList.contains('th-expanded');
+    expand(open);
+    // On mobile the menu is drawn after the toggle, but comes first in the DOM.
+    if(open && event.detail===0)nav.querySelector('a')?.focus();
+  });
   bar.classList.add('th-js');
   mobile.addEventListener?.('change',()=>expand(false));
   for (const menu of menus) {
@@ -47,7 +52,10 @@
   const workspace = document.body?.dataset.hallPage==='admin';
   const returns=['/','/leaderboard','/info','/contact','/privacy','/affiliate-disclosure','/bonus-hunt'];
   const destination=returns.includes(location.pathname)?location.pathname:'/';
-  const signInUrl = auth+'?action=login&return='+encodeURIComponent(destination);
+  function signInUrl(){
+    const selected=destination==='/bonus-hunt' && /^#hunt=[A-Za-z0-9_-]{1,80}$/.test(location.hash);
+    return auth+'?action=login&return='+encodeURIComponent(destination+(selected?location.hash:''));
+  }
   const callback=/^\?twitch=(connected|failed|expired|cancelled|unavailable)$/.exec(location.search)?.[1];
   const connected=callback==='connected';
   if(destination!=='/bonus-hunt' && location.pathname===destination && callback){
@@ -81,7 +89,11 @@
   function resetLogin(){
     login.removeAttribute('aria-busy');
     login.querySelector('span').textContent=signIn;
-    login.href=signInUrl;
+    login.href=signInUrl();
+  }
+  if(destination==='/bonus-hunt'){
+    login.href=signInUrl();
+    window.addEventListener('hashchange',()=>{login.href=signInUrl();});
   }
   login.addEventListener('click',e=>{
     if(confirming || !loginConfigured){
@@ -89,6 +101,7 @@
       if(!loginConfigured)message(t('Twitch sign-in is temporarily unavailable.','Twitch innskráning er ekki tiltæk.'));
       return;
     }
+    login.href=signInUrl();
     message('');
   });
   if(confirming)checking();
@@ -145,7 +158,16 @@
   let authSeq=0,liveSeq=0,sessionTimer,streamTimer;
   const validLogin=name=>typeof name==='string' && /^[a-z0-9_]{1,25}$/.test(name);
   const hintKey='th:header:1';
-  let member='', verified=false, leaving=false, previousPaint=0;
+  let member='', verified=false, leaving=false, previousPaint=0, confirmedId;
+  function confirmViewer(id){
+    const changed=confirmedId!==undefined && confirmedId!==id;
+    confirmedId=id;
+    if(changed){
+      document.dispatchEvent(new Event('hall:viewer-change'));
+      // A logout from the prediction panel can also change the session.
+      tellTabs();
+    }
+  }
   function paintMember(name){
     member=name;
     login.hidden=true;
@@ -208,6 +230,7 @@
     if(user && !(validLogin(user.login) && typeof user.id==='string' && /^[1-9]\d{0,19}$/.test(user.id))){
       confirming=false;visitor(true);message(t('Please sign in again.','Skráðu þig inn aftur.'));retry();return;
     }
+    confirmViewer(user?.id??null);
     const next=user?.login||'';
     if(member!==next){
       if(next!=='4ddthor' || !workspace)clearOwner();
@@ -273,7 +296,7 @@
     const seq=++liveSeq;
     const state=await json('/.netlify/functions/hall-live',{credentials:'omit',cache:'default'});
     if(seq!==liveSeq)return;
-    if(state)setLive(state.status);
+    setLive(state?.status);
     streamTimer=setTimeout(liveStatus,60000+Math.random()*6000);
   }
   logout.addEventListener('click',async()=>{
@@ -290,6 +313,7 @@
       return;
     }
     message('');
+    confirmViewer(null);
     visitor(true);
     tellTabs();
     // Clear any prediction UI from the previous viewer.

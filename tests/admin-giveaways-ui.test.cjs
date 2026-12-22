@@ -81,6 +81,22 @@ test("one paste updates the owner total, repeated pastes are safe and the public
   assert.equal(app.nodes.get("giveaway-total").textContent,"$418.05");
   assert.equal(writes,2);
 });
+test("large tip imports warn about the undo window before writing, and allow cancellation", async()=>{
+  const app=await start();
+  const raw=Array.from({length:21},(_,i)=>"Complete\nBatchTest"+i+"\nTip Sent\nGuest...\n$1.05").join("\n");
+  let warning='';
+  app.window.confirm=s=>{warning=s;return false};
+  await pasteTips(app,raw);
+  assert.match(warning,/21 completed tips totaling \$22\.05 before checking/);
+  assert.match(warning,/20 most recent/);
+  assert.doesNotMatch(warning,/Guest|BatchTest/);
+  assert.equal(app.writes().length,0);
+  assert.match(app.nodes.get('giveaway-status').textContent,/cancelled/);
+  app.window.confirm=()=>true;
+  await pasteTips(app,raw);
+  assert.equal(app.writes().length,1);
+  assert.equal(app.writes()[0].body.tips.length,21);
+});
 test("invalid, unrelated and expired-session pastes never trigger writes",async()=>{
   const app=await start();
   for (const text of ["Complete\nabc123\nTip Sent\nuser...\n$bad","Complete\nabc123\nTip Received\nuser...\n$4.00","Pending\nabc123\nTip Sent\nuser...\n$4.00"]) await pasteTips(app,text);

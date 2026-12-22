@@ -2,10 +2,56 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const vm = require('node:vm');
 const path = require('node:path');
 const {pages, render, homeIdentity} = require('../netlify/lib/render-hall.cjs');
 const {standings, renderRewards, renderStandings} = require('../netlify/lib/hall-rewards.cjs');
 const read = name => fs.readFileSync(path.join(__dirname,'..',name), 'utf8');
+test('the live sitemap advertises exactly the public canonical pages and their share previews',()=>{
+  const origin='https://thorshall.gg';
+  assert.ok(read('robots.txt').includes('Sitemap: '+origin+'/sitemap.xml'));
+  const urls=Array.from(read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g),m=>m[1]);
+  const paths=['/','/info','/contact','/privacy','/affiliate-disclosure'];
+  assert.deepEqual(urls.sort(),paths.map(p=>origin+p).sort());
+  const routes=read('_redirects').split(/\r?\n/).map(s=>s.trim());
+  for(const p of paths){
+    const file=p==='/'?'index.html':p.slice(1)+'.html';
+    const html=read(file);
+    assert.ok(routes.includes('/'+file+' '+p+' 301!'),file);
+    assert.deepEqual(html.match(/<h1\b/gi)?.length,1,file);
+    assert.match(html,/<meta name="robots" content="index,follow/);
+    assert.ok(html.includes('rel="canonical" href="'+origin+p+'"'));
+    assert.ok(html.includes('property="og:url" content="'+origin+p+'"'));
+    assert.ok(html.includes('property="og:image" content="'+origin+'/img/hall-hammer.png"'));
+    for(const m of html.matchAll(/(?:href|src)="(\/[^"?#]*)[^"]*"/g)){
+      const target=m[1].slice(1);
+      if(!target||target.startsWith('.netlify/functions/'))continue;
+      assert.ok([target,target+'.html'].some(f=>fs.existsSync(path.join(__dirname,'..',f))),file+' '+target);
+    }
+  }
+  for(const file of ['404','contact-thanks','leaderboard','bonus-hunt']){
+    assert.match(read(file+'.html'),/<meta\b[^>]*content="noindex/);
+  }
+});
+test('both homepage links redirect once with the right attribution even if the tracker fails',async()=>{
+  const script=read('join.html').split('<script>').at(-1).split('</script>')[0];
+  for(const src of ['home-title','home-cta']){
+    const link=read('index.html').match(new RegExp('href="(/join\\?src='+src+'&amp;campaign=thorshall)"'))[1];
+    const submitted=[],redirects=[],timers=[];
+    const button={addEventListener(_,fn){this.press=fn}};
+    const location={search:new URL(link.replace('&amp;','&'),'https://thorshall.gg').search,replace:url=>redirects.push(url)};
+    vm.runInNewContext(script,{URLSearchParams,location,
+      document:{getElementById:id=>id==='continueButton'?button:{}},
+      fetch:async(url,options)=>{submitted.push(new URLSearchParams(options.body));throw Error('offline')},
+      setTimeout:fn=>timers.push(fn),clearTimeout(){}});
+    await Promise.all([button.press({preventDefault(){}}),timers[0]()]);
+    assert.equal(submitted.length,1);
+    assert.equal(submitted[0].get('source'),src);
+    assert.equal(submitted[0].get('campaign'),'thorshall');
+    assert.deepEqual(redirects,[button.href]);
+    assert.equal(new URL(button.href).href,'https://rainbet.com/?r=thorshall');
+  }
+});
 test('partnership branding is reversible and explicitly selected at build time',()=>{
   const a=homeIdentity(read('index.html'),false);
   const b=homeIdentity(a,true);
@@ -165,6 +211,7 @@ test('the same crawlable hammer is used across the site and in structured data',
     const html=read(p+'.html');
     assert.ok(html.includes('href="/favicon-96x96.png"'),p);
     assert.ok(html.includes('src="/img/hall-hammer.png"'),p);
+    assert.ok(html.includes('srcset="/favicon-96x96.png 96w, /android-chrome-192x192.png 192w" sizes="54px"'),p);
     assert.doesNotMatch(html,/img\/logo\.webp/);
     assert.ok(html.includes('id="th-admin" hidden'));
   }

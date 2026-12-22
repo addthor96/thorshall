@@ -218,7 +218,10 @@ exports.handler = async function (event) {
         current,
         previous,
         dataState: "all",
-        firstIncompleteDate: null
+        firstIncompleteDate: [dailyResult?.metadata?.first_incomplete_date,
+          dailyResult?.metadata?.firstIncompleteDate].find(value =>
+            typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+            value >= current.startDate && value <= current.endDate) || null
       },
       totals,
       previousTotals,

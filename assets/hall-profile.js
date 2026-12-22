@@ -45,11 +45,18 @@
       disable(true);
       let viewerId, saved = false, sending = false;
       const close = () => dialog.close();
+      const viewerChanged = () => {
+        saved = false;
+        username.value = id.value = '';
+        close();
+      };
       dialog.addEventListener('close', () => {
         window.removeEventListener('pagehide', close);
+        document.removeEventListener('hall:viewer-change', viewerChanged);
         dialog.remove();
         resolve(saved);
       }, { once: true });
+      document.addEventListener('hall:viewer-change', viewerChanged, { once: true });
       window.addEventListener('pagehide', close, { once: true });
       dialog.addEventListener('cancel', event => { if (sending) event.preventDefault(); });
       cancel.addEventListener('click', close);

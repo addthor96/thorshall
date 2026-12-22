@@ -70,8 +70,8 @@
 
   function stateFor(id) {
     if (!entries.has(id)) {
-      var amount = readDraft(id);
-      entries.set(id, { epoch: privacyEpoch, windowEpoch: 0, draft: { amount: amount, website: '' }, summary: null, loading: false, saving: false, signingOut: false, needsRefresh: false, editing: false, dirty: !!amount, editRevision: null, error: '', notice: '', authMessage: '', pending: null, request: 0, recoveryAttempts: 0, retryInitialLoad: false });
+      var draft = readDraft(id);
+      entries.set(id, { epoch: privacyEpoch, windowEpoch: 0, draft: draft, summary: null, loading: false, saving: false, signingOut: false, needsRefresh: false, editing: false, dirty: !!draft.amount, editRevision: null, error: '', notice: '', authMessage: '', pending: null, request: 0, recoveryAttempts: 0, retryInitialLoad: false });
     }
     return entries.get(id);
   }
@@ -79,19 +79,37 @@
   function readDraft(id) {
     try {
       var draft = JSON.parse(sessionStorage.getItem(DRAFT_PREFIX + id));
-      return draft && typeof draft.amount === 'string' && /^[0-9.]{0,13}$/.test(draft.amount) && Number.isFinite(draft.savedAt) && draft.savedAt <= Date.now() && Date.now() - draft.savedAt < 86400000 ? draft.amount : '';
-    } catch (_) { return ''; }
+      if (draft && typeof draft.viewerId === 'string' && /^\d{1,30}$/.test(draft.viewerId)
+          && typeof draft.amount === 'string' && /^[0-9.]{1,13}$/.test(draft.amount)
+          && Number.isFinite(draft.savedAt) && draft.savedAt <= Date.now() && Date.now() - draft.savedAt < 86400000)
+        return { viewerId: draft.viewerId, amount: draft.amount, website: '' };
+    } catch (_) { /* Discard unreadable drafts. */ }
+    clearDraft(id);
+    return { viewerId: null, amount: '', website: '' };
   }
 
   function saveDraft(context) {
+    var viewer = context.state.summary && context.state.summary.viewer;
+    if (!viewer) return;
+    context.state.draft.viewerId = viewer.id;
     try {
       var amount = context.state.draft.amount;
-      if (/^[0-9.]{0,13}$/.test(amount) && amount) sessionStorage.setItem(DRAFT_PREFIX + context.hunt.id, JSON.stringify({ amount: amount, savedAt: Date.now() }));
+      if (/^[0-9.]{0,13}$/.test(amount) && amount) sessionStorage.setItem(DRAFT_PREFIX + context.hunt.id, JSON.stringify({ viewerId: viewer.id, amount: amount, savedAt: Date.now() }));
       else sessionStorage.removeItem(DRAFT_PREFIX + context.hunt.id);
     } catch (_) { /* The entry form works when browser storage is unavailable. */ }
   }
 
   function clearDraft(id) { try { sessionStorage.removeItem(DRAFT_PREFIX + id); } catch (_) {} }
+
+  function clearStoredDrafts() {
+    // Drafts for hunts opened before this page load are not in entries.
+    try {
+      for (var i = sessionStorage.length - 1; i >= 0; i--) {
+        var key = sessionStorage.key(i);
+        if (key && key.startsWith(DRAFT_PREFIX)) sessionStorage.removeItem(key);
+      }
+    } catch (_) { /* Storage may be disabled. */ }
+  }
 
   function loginHref(value) {
     try {
@@ -267,7 +285,8 @@
     append(nodes.account, accountText, nodes.logout); append(nodes.auth, nodes.loginPrompt, nodes.account);
     nodes.form = element('form', 'prediction-form'); nodes.form.noValidate = true;
     var amount = makeInput('prediction-amount', 'Final end balance (' + context.hunt.currency + ')', { name: 'amount', inputmode: 'decimal', maxlength: '13', placeholder: '0.00' });
-    nodes.amount = amount.input; nodes.amountLabel = amount.label; nodes.amount.value = state.draft.amount;
+    nodes.amount = amount.input; nodes.amountLabel = amount.label;
+    if (state.summary && state.summary.viewer && state.draft.viewerId === state.summary.viewer.id) nodes.amount.value = state.draft.amount;
     var hidden = element('div', 'prediction-honeypot'); hidden.setAttribute('aria-hidden', 'true');
     var hiddenLabel = element('label', '', 'Website'); hiddenLabel.htmlFor = 'prediction-website';
     nodes.website = element('input'); nodes.website.id = 'prediction-website'; nodes.website.name = 'website'; nodes.website.type = 'text'; nodes.website.tabIndex = -1; nodes.website.autocomplete = 'off'; nodes.website.value = state.draft.website;
@@ -473,6 +492,17 @@
     var context = current && current.state === state ? current : null;
     if (context && windowId(context) !== null && windowId(context) !== data.windowId) return false;
     var previousViewer = state.summary && state.summary.viewer;
+    // A new page may be opened after another tab switches Twitch accounts.
+    // Wait for this hunt's server-confirmed viewer before restoring a draft.
+    if (data.viewer && state.draft.viewerId && data.viewer.id !== state.draft.viewerId) {
+      clearDraft(data.huntId);
+      state.draft = { viewerId: null, amount: '', website: '' };
+      state.dirty = false;
+      state.notice = '';
+      if (context) context.nodes.website.value = '';
+    }
+    if (context && (!data.viewer || !previousViewer || previousViewer.id !== data.viewer.id))
+      context.nodes.amount.value = data.viewer && data.viewer.id === state.draft.viewerId ? state.draft.amount : '';
     state.summary = data;
     if (data.viewer) state.authMessage = '';
     if (state.pending && state.pending.windowId !== data.windowId) {
@@ -508,8 +538,10 @@
 
   function signedOut(context, message) {
     var visible = current && active(current) ? current : null;
-    if (visible) saveDraft(visible);
-    reset(true);
+    var expired = !!message;
+    if (expired && visible) saveDraft(visible);
+    if (!expired) clearStoredDrafts();
+    reset(expired);
     if (!visible) { current = null; return; }
     var previous = visible.state.summary;
     visible.state = stateFor(visible.hunt.id);
@@ -563,9 +595,10 @@
       if (request !== state.request || windowEpoch !== state.windowEpoch) return;
       if (apply(state, data)) { state.recoveryAttempts = 0; state.retryInitialLoad = false; }
     } catch (error) {
+      if (state.epoch !== privacyEpoch || error.discard) return;
       if (error.status === 401) { signedOut(context, 'Your Twitch sign-in expired. Log in again to submit your prediction.'); return; }
       if (error.status === 403) { deny(context, error.message); return; }
-      if (!error.discard && state.epoch === privacyEpoch && request === state.request && windowEpoch === state.windowEpoch) {
+      if (request === state.request && windowEpoch === state.windowEpoch) {
         state.error = error.message || 'Predictions are temporarily unavailable. Please try again.';
         if (!state.summary) {
           state.retryInitialLoad = !error.status || error.status === 408 || error.status >= 500;
@@ -657,6 +690,19 @@
     current = { mount: mount, hunt: hunt, activeId: detail.activeId, predictionWindow: predictionWindow, signature: signature, generation: ++generation, state: stateFor(hunt.id) };
     if (callbackMessage) { current.state.authMessage = callbackMessage; callbackMessage = ''; }
     build(current); load(current);
+  });
+
+  // The header confirmed a different Twitch session, possibly in another tab.
+  // Clear even paused/finished panels before waiting for a fresh server result.
+  document.addEventListener('hall:viewer-change', function () {
+    var visible = current && active(current) ? current : null;
+    reset();
+    callbackMessage = '';
+    clearStoredDrafts();
+    if (!visible) { current = null; return; }
+    visible.state = stateFor(visible.hunt.id);
+    build(visible);
+    load(visible);
   });
 
   document.addEventListener('hunt:unavailable', function () {

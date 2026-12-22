@@ -219,7 +219,9 @@
       property.title = data.property.permissionLevel;
       status.textContent = "Updated " + time(data.generatedAt);
       const period = data.period.current;
-      byId("period").textContent = date(period.startDate) + " – " + date(period.endDate, true);
+      const provisional = data.period.firstIncompleteDate;
+      byId("period").textContent = date(period.startDate) + " – " + date(period.endDate, true) +
+        (provisional ? " · Preliminary data from " + date(provisional, true) : "");
       metric(data,"clicks",number); metric(data,"impressions",number);
       metric(data,"ctr",percent); metric(data,"position",rank);
       sitemaps(data.sitemaps || []);

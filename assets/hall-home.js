@@ -69,14 +69,16 @@
   if (!scene || !window.matchMedia || !window.IntersectionObserver || !window.ResizeObserver) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const enhance = () => {
-    if (document.hidden) return idle();
-    if (reduced.matches) return;
+    if (document.hidden || reduced.matches) return idle();
     import('/assets/hall-fjord.js?v=20261222-breeze')
-      .then(module => module.start(scene, reduced))
+      .then(module => reduced.matches ? idle() : module.start(scene, reduced))
       .catch(() => {}); // The still image and CSS mist remain in place.
   };
   function idle() {
-    if (document.hidden) {
+    // Once started, the renderer handles later preference changes itself.
+    if (reduced.matches) {
+      reduced.addEventListener?.('change', idle, {once:true});
+    } else if (document.hidden) {
       document.addEventListener('visibilitychange', idle, {once:true});
     } else if (window.requestIdleCallback) {
       window.requestIdleCallback(enhance, {timeout:1400});

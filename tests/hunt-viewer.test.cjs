@@ -35,8 +35,22 @@ async function start({data,hash='',overlay=false,predictionWindows={}}={}){
   const context={document,window,location,URLSearchParams,AbortController,Date,Intl,CustomEvent:class{constructor(type,options){this.type=type;this.detail=options?.detail;}},setTimeout:(fn,ms)=>{timers.set(++timerId,{fn,ms});return timerId;},clearTimeout:id=>timers.delete(id),fetch:async(url,options={})=>{calls.push({url,method:options.method||'GET',credentials:options.credentials,headers:clone(options.headers)});if(response.error)throw response.error;const current=clone(response);return{ok:!current.status||current.status===200,status:current.status||200,json:async()=>({ok:true,state:current.state,revision:current.revision,predictionWindows:current.predictionWindows})};}};
   vm.runInNewContext(source,context);
   const settle=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));};await settle();
-  return{nodes,calls,focuses,scrolls,container,windowEvents,documentEvents,dispatched,location,html:()=>container.innerHTML,setResponse:next=>{response=next.error?next:clone(next);},poll:async()=>{await windowEvents.get('online')();await settle();},select:async id=>{location.hash='#hunt='+encodeURIComponent(id);windowEvents.get('hashchange')?.();await settle();},clearSelection:async()=>{location.hash='';windowEvents.get('hashchange')?.();await settle();}};
+  return{nodes,calls,focuses,scrolls,container,windowEvents,documentEvents,dispatched,location,timers,hidden:async value=>{document.hidden=value;documentEvents.get('visibilitychange')();await settle();},html:()=>container.innerHTML,setResponse:next=>{response=next.error?next:clone(next);},poll:async()=>{await windowEvents.get('online')();await settle();},select:async id=>{location.hash='#hunt='+encodeURIComponent(id);windowEvents.get('hashchange')?.();await settle();},clearSelection:async()=>{location.hash='';windowEvents.get('hashchange')?.();await settle();}};
 }
+test('hidden viewer tabs pause requests, while the separate stream overlay keeps updating',async()=>{
+  const data=state([hunt('live','Live hunt','opening')]);
+  const app=await start({data});
+  await app.hidden(true);
+  assert.equal(app.timers.size,0);
+  await app.poll();
+  assert.equal(app.calls.length,1);
+  await app.hidden(false);
+  assert.equal(app.calls.length,2);
+  assert.equal(app.timers.size,1);
+  const overlay=await start({data,overlay:true,hash:'#token=stream-secret'});
+  await overlay.hidden(true);await overlay.poll();
+  assert.equal(overlay.calls.length,2);
+});
 function detail(html){return html.slice(html.indexOf('<section class="hunt-detail"'));}
 function cardIds(html){return Array.from(html.matchAll(/data-view-hunt="([^"]+)"/g),match=>match[1]);}
 

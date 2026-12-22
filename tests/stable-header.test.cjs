@@ -7,7 +7,7 @@ const script=fs.readFileSync('assets/hall-nav.js','utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const owner={login:'4ddthor',id:'1234'};
 
-function openTab(storage=new Map(),search="") {
+function openTab(storage=new Map(),search="",pathname="/",hash="") {
   class Node {
     constructor(){this.dataset={};this.events={};this.hidden=false;this.classList={add(){},toggle(){},contains(){return false}}}
     querySelector(q){return elements[q]??=new Node()}
@@ -15,7 +15,7 @@ function openTab(storage=new Map(),search="") {
     addEventListener(type,fn){this.events[type]=fn}
     setAttribute(k,v){this[k]=v}
     removeAttribute(k){delete this[k]}
-    focus(){}
+    focus(){doc.activeElement=this}
   }
   const elements={}, bar=new Node(), win=new Node(), doc=new Node();
   const el=q=>bar.querySelector(q);
@@ -24,8 +24,9 @@ function openTab(storage=new Map(),search="") {
   doc.getElementById=id=>id==='th-head'?bar:null;
   doc.body=new Node();
   win.matchMedia=()=>new Node();
-  const pending=[];
-  const location={protocol:'https:',pathname:'/',search,hash:'',assign:p=>{location.dest=p}};
+  const pending=[],events=[];
+  doc.dispatchEvent = event => events.push(event.type);
+  const location={protocol:'https:',pathname,search,hash,assign:p=>{location.dest=p}};
   const sessionStorage={getItem:key=>storage.get(key),setItem:(key,val)=>storage.set(key,val),removeItem:key=>storage.delete(key)};
   const fetch=(url,options)=>new Promise(resolve=>{
     if(url.endsWith('/hall-live'))return resolve({ok:true,json:()=>({status:'offline'})});
@@ -37,9 +38,43 @@ function openTab(storage=new Map(),search="") {
     req.resolve({ok:data!=null,json:()=>data});await tick();
   }
   function switchTab(hidden){doc.hidden=hidden;doc.events.visibilitychange()}
-  vm.runInNewContext(script,{window:win,document:doc,location,history:{replaceState(){}},sessionStorage,fetch,AbortController,setTimeout(){},clearTimeout(){}});
-  return {admin,account,login,el,reply,pending,location,switchTab,leave:()=>win.events.pagehide()};
+  vm.runInNewContext(script,{window:win,document:doc,location,history:{replaceState(){}},sessionStorage,fetch,Event,AbortController,setTimeout(){},clearTimeout(){}});
+  return {admin,account,login,el,reply,pending,location,switchTab,events,doc,win,leave:()=>win.events.pagehide()};
 }
+
+test('the mobile menu hands keyboard focus to the first navigation link',()=>{
+  const tab=openTab();
+  tab.el('#th-toggle').events.click({detail:0});
+  assert.equal(tab.doc.activeElement,tab.el('#th-links').querySelector('a'));
+  assert.equal(tab.el('#th-toggle')['aria-expanded'],'true');
+});
+
+test('Twitch login follows the selected hunt and ignores unrecognised fragments',()=>{
+  const tab=openTab(new Map(),'','/bonus-hunt','#hunt=last_2');
+  const target=()=>new URL(tab.login.href,'https://thorshall.test').searchParams.get('return');
+  assert.equal(target(),'/bonus-hunt#hunt=last_2');
+  tab.location.hash='#hunt=current-3';tab.win.events.hashchange();
+  assert.equal(target(),'/bonus-hunt#hunt=current-3');
+  tab.location.hash='#hunt=current-3&extra=private';tab.win.events.hashchange();
+  assert.equal(target(),'/bonus-hunt');
+});
+
+test('only a confirmed ID change or logout clears open member details',async()=>{
+  const tab=openTab(),respond=user=>tab.reply('action=session',{ok:true,configured:true,user});
+  await respond({login:'viewer',id:'1'});
+  for(const user of [{login:'viewer',id:'1'},null,{login:'renamed',id:'1'}]){
+    tab.switchTab(true);tab.switchTab(false);
+    if(!user)await tab.reply('action=session',null);
+    else await respond(user);
+  }
+  assert.deepEqual(tab.events,[]);
+  tab.switchTab(true);tab.switchTab(false);
+  await respond({login:'renamed',id:'2'});
+  assert.deepEqual(tab.events,['hall:viewer-change']);
+  tab.el('#th-logout').events.click();
+  await tab.reply('action=logout',{ok:true});
+  assert.deepEqual(tab.events,['hall:viewer-change','hall:viewer-change']);
+});
 
 test('owner stays visible across revalidation, a transient outage and same-tab page changes',async()=>{
   const storage=new Map(),a=openTab(storage);

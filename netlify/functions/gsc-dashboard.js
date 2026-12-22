@@ -26,10 +26,10 @@ function pageStart(title) {
 <title>${title} | Thor’s Hall</title>
 <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
 <link rel="stylesheet" href="/assets/gsc-dashboard.css?v=20261222-stable">
-<link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-mist">
+<link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-hall2">
 <link rel="stylesheet" href="/assets/hall-profile.css?v=20261222-pair">
-<script defer src="/assets/hall-nav.js?v=20261222-mist"></script>
-<script defer src="/assets/hall-profile.js?v=20261222-pair"></script>
+<script defer src="/assets/hall-nav.js?v=20261222-hall2"></script>
+<script defer src="/assets/hall-profile.js?v=20261222-hall2"></script>
 </head>
 <body data-hall-page="gsc-dashboard">
 ${header("gsc-dashboard")}`;
@@ -118,7 +118,7 @@ function dashboardPage(owner) {
   </div>
   <noscript><p class="gsc-error">Enable JavaScript to load the report.</p></noscript>
 </main>
-<script defer src="/assets/gsc-dashboard.js?v=20261222-stable"></script>
+<script defer src="/assets/gsc-dashboard.js?v=20261222-review"></script>
 </body>
 </html>`;
 }

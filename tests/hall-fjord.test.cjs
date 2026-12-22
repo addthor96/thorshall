@@ -6,19 +6,53 @@ const fs=require('node:fs');
 const path=require('node:path');
 const read=file=>fs.readFileSync(path.join(__dirname,'..','assets',file),'utf8');
 const animation=read('hall-fjord.js');
+const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
-test('loading waits for page load and idle time and respects motion preferences',()=>{
+test('a failed giveaway refresh shows a status in place, and a reported zero is a real amount',async()=>{
+  let refresh, data;
+  const output={textContent:'—',classList:{toggle(){}},
+    replaceChildren(...spans){this.textContent=spans.map(s=>s.textContent).join('');}};
+  const status={hidden:true}, counter={toggleAttribute(name,on){this[name]=on;}};
+  const elements={'hall-total':output,'total-status':status,giveaways:counter};
+  vm.runInNewContext(read('hall-home.js'),{
+    document:{getElementById:id=>elements[id],createElement:()=>({}),addEventListener(){}},
+    window:{addEventListener(){}},location:{search:'?motion=off',hash:''},URLSearchParams,
+    AbortController,setTimeout(fn,ms){if(ms===60000)refresh=fn;},clearTimeout(){},
+    async fetch(){if(!data)throw Error('Offline');return {ok:true,json:async()=>data};}
+  });
+  await settle();
+  const check=amount=>{
+    assert.equal(output.textContent,amount);
+    assert.equal(status.hidden,amount!=='—');
+    assert.equal(counter['data-unavailable'],amount==='—');
+  };
+  check('—');
+  data={available:true,currency:'USD',totalMinor:0};
+  await refresh();check('$0.00');
+  data=null;
+  await refresh();check('—');
+  data={available:true,currency:'USD',totalMinor:203300};
+  await refresh();check('$2,033.00');
+  const css=read('hall-home.css');
+  assert.doesNotMatch(css,/\.th-counter\[data-unavailable\]\s*\{[^}]*visibility:\s*hidden/);
+  for(const id of ['hall-total','total-status'])assert.match(css,new RegExp('#'+id+'\\s*\\{[^}]*grid-area:2/1'));
+});
+
+test('loading waits for page load and idle time and respects motion preferences',async()=>{
   for(const option of ['default','off','mist','reduced','saver']) {
-    let idle, load, imported=0, mist=false;
+    let idle, load, change, finish, imported=0, started=0, mist=false;
+    const reduced={matches:option==='reduced',addEventListener(key,cb,options){
+      assert.equal(key,'change');assert.equal(options.once,true);change=cb;
+    }};
     const main={setAttribute(){mist=true;}};
     const doc={getElementById:()=>main,querySelector:()=>({}),addEventListener(){}};
     const win={matchMedia(){},ResizeObserver(){},IntersectionObserver(){},
       addEventListener(key,cb){if(key==='load')load=cb;},requestIdleCallback(cb){idle=cb;}};
     vm.runInNewContext(read('hall-home.js').replace(/import\([^)]+\)/,'loadAnimation()'),{
       document:doc,window:win,URLSearchParams,location:{search:'?motion='+option,hash:''},
-      navigator:{connection:{saveData:option==='saver'}},matchMedia:()=>({matches:option==='reduced'}),
+      navigator:{connection:{saveData:option==='saver'}},matchMedia:()=>reduced,
       AbortController,setTimeout(){},clearTimeout(){},fetch:()=>new Promise(()=>{}),
-      loadAnimation:()=>{imported++;return new Promise(()=>{});}
+      loadAnimation:()=>{imported++;return new Promise(resolve=>{finish=()=>resolve({start(){started++;}});});}
     });
     assert.equal(mist,option!=='off');
     assert.equal(idle,undefined);
@@ -26,6 +60,19 @@ test('loading waits for page load and idle time and respects motion preferences'
     assert.equal(imported,0);
     idle?.();
     assert.equal(imported,option==='default'?1:0);
+    if (option==='reduced') {
+      assert.equal(idle,undefined);
+      reduced.matches=false;change();
+      assert.equal(imported,0);
+      reduced.matches=true;idle(); // Changed again while waiting for an idle slot.
+      assert.equal(imported,0);
+      reduced.matches=false;change();idle();
+      assert.equal(imported,1);
+      reduced.matches=true;finish();await settle(); // Changed while the module loaded.
+      assert.equal(started,0);
+      reduced.matches=false;change();idle();finish();await settle();
+      assert.equal(started,1);
+    }
   }
 });
 

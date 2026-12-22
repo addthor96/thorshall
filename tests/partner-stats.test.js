@@ -70,6 +70,65 @@ test("report parser uses campaign totals, includes sportsbook and preserves nega
   assert.deepEqual(extractReportMetrics({ result: { summary: TOTALS } }), expected);
 });
 
+const cells = row => Object.entries(row).map(([name, value]) => ({ name, value }));
+const inlineReport = (rows, totals) => ({
+  report_type: "inline", rows: { data: rows.map(cells) }, totals: { data: [cells(totals)] },
+  current_page: 1, total_pages: 1, total_count: rows.length
+});
+
+test("numbered dashboards select their own grouped campaign even when the API returns a grand total", async () => {
+  const other = { ...TOTALS, campaign_id: 999999991, visits_count: 720, wager: 300 };
+  const mine = { ...TOTALS, campaign_id: Number(partners.t2.campaignId), visits_count: 2, wager: 24, sb_ngr: null };
+  const grand = { ...TOTALS, visits_count: 722, wager: 324 };
+  const fetches = [];
+  const handler = createHandler(options({ fetchImpl: async url => {
+    fetches.push(new URL(url).searchParams);
+    return response(inlineReport([other, mine], grand));
+  } }));
+  const result = bodyOf(await handler(event()));
+  assert.equal(result.metrics.visits, 2);
+  assert.equal(result.metrics.wager, 24);
+  assert.equal(result.metrics.sbNgr, null);
+  assert.equal(result.metrics.ngr, -24);
+  assert.equal(bodyOf(await handler(event())).metrics.visits, 2);
+  assert.equal(fetches.length, 1);
+  assert.deepEqual(fetches[0].getAll("campaign_ids[]"), [partners.t2.campaignId]);
+  assert.equal(fetches[0].has("group_by[]"), false);
+  assert.deepEqual(extractReportMetrics({ rows: [mine, other], summary: grand }, partners.t2.campaignId), result.metrics);
+  assert.equal(extractReportMetrics(inlineReport([TOTALS], TOTALS), partners.t2.campaignId).visits, TOTALS.visits_count);
+  assert.throws(() => extractReportMetrics(inlineReport([other, mine], grand)));
+});
+
+test("campaign conflicts, missing, duplicate, partial and grouped detail rows fail before caching", async () => {
+  const mine = { campaign_id: partners.t2.campaignId, ...TOTALS };
+  const other = { campaign_id: "999999991", ...TOTALS };
+  const single = inlineReport([mine], TOTALS);
+  const duplicate = inlineReport([mine], TOTALS);
+  duplicate.rows.data[0].push({ name: "campaign_id", value: other.campaign_id });
+  for (const invalid of [
+    inlineReport([other], TOTALS), inlineReport([other, TOTALS], TOTALS), inlineReport([mine, mine], TOTALS),
+    inlineReport([{ ...mine, date: "2026-10-10" }], TOTALS), inlineReport([mine], { ...TOTALS, visits_count: 799 }),
+    inlineReport([other, { ...mine, wager: null }], TOTALS), duplicate,
+    inlineReport([TOTALS], { ...TOTALS, visits_count: 722 }),
+    { ...inlineReport([TOTALS], TOTALS), group_by: ["campaign"] },
+    { ...report(), meta: { filters: { "group_by[]": "campaign" } } },
+    { ...single, total_pages: 2 }, { ...single, pagination: { current_page: 2 } },
+    { ...single, meta: { filters: { campaign_ids: [mine.campaign_id, other.campaign_id] } } },
+    { ...single, scope: "account" }, { ...single, data: { totals: TOTALS } },
+    { ...report(), campaignId: other.campaign_id }, report(other),
+    { ...report(), rows: [{ campaign_id: other.campaign_id }] },
+    { rows: [], total_count: 0, filters: { "campaign_ids[]": [other.campaign_id] } }
+  ]) {
+    let calls = 0;
+    const handler = createHandler(options({ fetchImpl: async () => response(++calls === 1 ? invalid : single) }));
+    const rejected = await handler(event());
+    assert.equal(rejected.statusCode, 502, JSON.stringify(invalid));
+    assert.equal(bodyOf(rejected).metrics, undefined);
+    assert.equal(bodyOf(await handler(event())).metrics.visits, TOTALS.visits_count);
+    assert.equal(calls, 2);
+  }
+});
+
 test("missing optional columns remain unavailable and an explicit empty report alone becomes zero", () => {
   const { first_deposits_count, ggr, ngr, sb_ngr, ...core } = TOTALS;
   const metrics = extractReportMetrics(report(core));

@@ -193,7 +193,7 @@ html:has(#th-head) {scrollbar-gutter:stable}
 @media(max-width:395px) {
  #th-head #th-login svg {display:none}
 }
-@media(max-width:355px) {
+@media(max-width:365px) {
  #th-head .th-brand img {width:31px;height:36px}
  #th-head .th-right {--owner:52px;--status:12px;--account:130px;gap:4px}
  #th-head #th-login,#th-head #th-admin {font-size:11.5px;padding-inline:2px}
