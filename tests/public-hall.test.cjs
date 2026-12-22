@@ -13,7 +13,7 @@ test('hunt and vault artwork load by default, while the old art and shoreline tr
   assert.match(read('hunt-view.js'),/<h1 class="sr-only">Hunt archive<\/h1>/);
   for(const [page, selector, art] of [
     ['leaderboard.html','#hall-ranking','hall-vault.jpg'],
-    ['bonus-hunt.html','.hunt-gallery-page','hall-journey.jpg']
+    ['bonus-hunt.html','.hunt-gallery-page','hall-trail.jpg']
   ]){
     assert.match(read(page),/<link rel="stylesheet" href="\/assets\/hall-preview\.css\?v=/);
     const start=styles.indexOf('html:not([data-hall-preview="0"]) '+selector+'::before {');

@@ -38,6 +38,136 @@ test('a failed giveaway refresh shows a status in place, and a reported zero is 
   for(const id of ['hall-total','total-status'])assert.match(css,new RegExp('#'+id+'\\s*\\{[^}]*grid-area:2/1'));
 });
 
+async function giveawayCounter({totalMinor=203347,random=.25,reduced=false,search=''}={}) {
+  const frames=new Map(), events={};
+  let clock=100, sequence=0, poll;
+  const output={
+    children:['—'], classList:{toggle(){}}, attributes:{},
+    setAttribute(name,value){this.attributes[name]=value;},
+    removeAttribute(name){delete this.attributes[name];},
+    replaceChildren(...children){this.children=children;},
+    get textContent(){return this.children.map(child=>child.textContent ?? child).join('');},
+    set textContent(value){this.children=[value];}
+  };
+  const nodes={'hall-total':output,'total-status':{hidden:true},giveaways:{toggleAttribute(){}}};
+  const document={
+    hidden:false,getElementById:id=>nodes[id],querySelector:()=>null,createElement:()=>({setAttribute(){}}),
+    addEventListener(type,fn){events[type]=fn;}
+  };
+  const preference={
+    matches:reduced,
+    addEventListener(type,fn){events[type]=fn;},
+    removeEventListener(type,fn){if(events[type]===fn)delete events[type];}
+  };
+  const window={
+    addEventListener(){},matchMedia:()=>preference,performance:{now:()=>clock},
+    requestAnimationFrame(fn){frames.set(++sequence,fn);return sequence;},
+    cancelAnimationFrame(id){frames.delete(id);}
+  };
+  vm.runInNewContext(read('hall-home.js'),{
+    window,...window,document,location:{search,hash:''},URLSearchParams,navigator:{},AbortController,
+    Math:Object.assign(Object.create(Math),{random:()=>random}),
+    setTimeout(fn,ms){if(ms===60000)poll=fn;},clearTimeout(){},
+    async fetch(){return {ok:true,json:async()=>({available:true,currency:'USD',totalMinor})};}
+  });
+  await settle();
+  return {
+    frames,output,
+    tick(ms){
+      clock+=ms;
+      for(const [id,fn] of [...frames])if(frames.delete(id))fn(clock);
+    },
+    poll(next=totalMinor){totalMinor=next;return poll();},
+    reduce(){preference.matches=true;events.change?.(preference);},
+    visibility(hidden){document.hidden=hidden;events.visibilitychange();}
+  };
+}
+
+test('the first giveaway total counts up from a random lower value, settles to exact cents and stays put on refresh',async()=>{
+  const starts=[];
+  for(const random of [.1,.9]) {
+    const counter=await giveawayCounter({random});
+    const cents=()=>{
+      const value=counter.output.textContent;
+      assert.match(value,/^\$[\d,]+\.\d\d$/);
+      return Number(value.replace(/[$,.]/g,''));
+    };
+    counter.tick(0);
+    const start=cents();
+    starts.push(start);
+    assert.ok(start>=0 && start<203347);
+    let last=start, intermediate=false;
+    for(let time=0;time<2200;time+=50){
+      counter.tick(50);
+      const current=cents();
+      assert.ok(current>=last && current<=203347);
+      if(current>start && current<203347)intermediate=true;
+      last=current;
+    }
+    assert.ok(intermediate);
+    assert.equal(counter.output.textContent,'$2,033.47');
+    assert.equal(counter.frames.size,0);
+    await counter.poll();
+    assert.equal(counter.output.textContent,'$2,033.47');
+    assert.equal(counter.frames.size,0);
+  }
+  assert.notEqual(starts[0],starts[1]);
+});
+
+test('motion preferences and a verified zero show the final giveaway total immediately',async()=>{
+  for(const options of [{reduced:true},{search:'?motion=off'},{totalMinor:0}]) {
+    const counter=await giveawayCounter(options);
+    assert.equal(counter.frames.size,0);
+    assert.equal(counter.output.textContent,options.totalMinor===0?'$0.00':'$2,033.47');
+  }
+});
+
+test('a single cent never rounds up to a dollar, and a motion change settles an active count immediately',async()=>{
+  const penny=await giveawayCounter({totalMinor:1,random:.99});
+  penny.tick(0);
+  assert.match(penny.output.textContent,/^\$0\.0[01]$/);
+  penny.tick(2200);
+  assert.equal(penny.output.textContent,'$0.01');
+  assert.equal(penny.frames.size,0);
+
+  const counter=await giveawayCounter();
+  counter.tick(0);
+  counter.tick(100);
+  assert.equal(counter.output.attributes['aria-busy'],'true');
+  assert.notEqual(counter.output.textContent,'$2,033.47');
+  counter.reduce();
+  assert.equal(counter.output.textContent,'$2,033.47');
+  assert.equal(counter.frames.size,0);
+  assert.notEqual(counter.output.attributes['aria-busy'],'true');
+});
+
+test('an invalid giveaway amount never generates a fake total or consumes the first verified animation',async()=>{
+  const counter=await giveawayCounter({totalMinor:-1});
+  assert.equal(counter.output.textContent,'—');
+  assert.equal(counter.frames.size,0);
+  await counter.poll(203347);
+  assert.ok(counter.frames.size>0);
+  counter.tick(0);
+  counter.tick(2200);
+  assert.equal(counter.output.textContent,'$2,033.47');
+  assert.equal(counter.frames.size,0);
+});
+
+test('hiding the tab finishes the giveaway count and returning does not replay it',async()=>{
+  const counter=await giveawayCounter();
+  counter.tick(0);
+  counter.tick(100);
+  assert.ok(counter.frames.size>0);
+  assert.notEqual(counter.output.textContent,'$2,033.47');
+  counter.visibility(true);
+  assert.equal(counter.frames.size,0);
+  assert.equal(counter.output.textContent,'$2,033.47');
+  counter.visibility(false);
+  await settle();
+  assert.equal(counter.frames.size,0);
+  assert.equal(counter.output.textContent,'$2,033.47');
+});
+
 test('loading waits for page load and idle time and respects motion preferences',async()=>{
   for(const option of ['default','off','mist','reduced','saver']) {
     let idle, load, change, finish, imported=0, started=0, mist=false;

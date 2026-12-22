@@ -12,12 +12,20 @@ html:not([data-hall-preview="0"]) .hunt-gallery-page::before {
   inset:-4px;
   opacity:1;
   background:
-    linear-gradient(180deg,#06122570 0%,#07152776 28%,#07142498 65%,#07101cdb),
-    url("/img/hall-journey.jpg") 50% 48% / cover no-repeat;
-  filter:blur(1.4px);
+    linear-gradient(180deg,#06101b50 0%,#07142455 28%,#071424ac 65%,#07101ce6),
+    url("/img/hall-trail.jpg") 94% 50% / cover no-repeat;
+  filter:blur(1.2px);
 }
 @media(max-aspect-ratio:1/1) {
-  html:not([data-hall-preview="0"]) .hunt-gallery-page::before {background-position:22% center}
+  html:not([data-hall-preview="0"]) .hunt-gallery-page::before {background-position:98% center}
+}
+/* Place the trail marker above the predictions panel without moving the cards. */
+@media(min-width:1080px) {
+  html:not([data-hall-preview="0"]) .hunt-gallery-page::before {
+    background:
+      linear-gradient(180deg,#06101b80,#07142445 255px,#0714249c 375px,#09131d calc(260px + 24vw)),
+      url("/img/hall-trail.jpg") center calc(288px - 31vw) / 100% auto no-repeat;
+  }
 }
 html:not([data-hall-preview="0"]) #hall-ranking {
   background:#080f17;
