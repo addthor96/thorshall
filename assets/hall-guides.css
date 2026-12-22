@@ -40,22 +40,6 @@ body {
 }
 #wallet-videos .wallet-route { font:500 15px/1.4 "Segoe UI",Arial,sans-serif; color:#d2def0 }
 #wallet-videos .wallet-runtime { margin-top:16px; color:#fff1d4 }
-.hg-support {
-  margin:clamp(25px,5vh,48px) auto 0; display:flex; align-items:center; justify-content:center;
-  gap:13px; color:#d7dfeb; font:500 15px/1.45 "Segoe UI",Arial,sans-serif;
-}
-.hg-age {
-  flex:none; display:grid; place-items:center; width:36px; height:36px; color:#ffdb99;
-  border:1px solid #cba769; border-radius:50%; font:700 14px/1 "Segoe UI",Arial,sans-serif;
-}
-.hg-support a {
-  color:inherit; display:inline-flex; min-height:44px; align-items:center; gap:8px;
-  text-underline-offset:4px; text-decoration-color:#cba769aa;
-}
-.hg-support svg { flex:none; color:#f5cc88 }
-.hg-support a:is(:hover,:focus-visible) { color:#ffdfaa }
-.hg-support a:focus-visible { outline:3px solid #ffe2a3; outline-offset:4px }
-
 @media(max-width:840px) {
   #hall-main { background:linear-gradient(#07101bac,#090e14 89%),url("/img/thors-hall-fjord-sm.webp") 67% top / cover }
   #wallet-videos { width:min(535px,calc(100% - 36px)) }
@@ -71,5 +55,4 @@ body {
   #wallet-videos .wallet-label { padding:15px; gap:5px }
   #wallet-videos .wallet-film img { width:47% }
   #wallet-videos .wallet-route { font-size:14px }
-  .hg-support { margin-top:23px; gap:10px; font-size:14px }
 }

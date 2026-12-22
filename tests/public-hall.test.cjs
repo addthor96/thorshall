@@ -7,6 +7,26 @@ const path = require('node:path');
 const {pages, render, homeIdentity} = require('../netlify/lib/render-hall.cjs');
 const {standings, renderRewards, renderStandings} = require('../netlify/lib/hall-rewards.cjs');
 const read = name => fs.readFileSync(path.join(__dirname,'..',name), 'utf8');
+test('only an explicit art preview changes the three scenes and their navigation',()=>{
+  for (const page of ['index.html','leaderboard.html','bonus-hunt.html']) {
+    const flag = read(page).match(/<script>([^<]*dataset\.hallPreview[^<]*)<\/script>/)?.[1];
+    assert.ok(flag,page);
+    for(const search of ['', '?preview=0', '?preview=1']) {
+      const dataset={};
+      vm.runInNewContext(flag,{URLSearchParams,location:{search},document:{documentElement:{dataset}}});
+      const on = search==='?preview=1';
+      assert.equal(dataset.hallPreview,on?'1':undefined);
+      const paths=['/','/leaderboard','/bonus-hunt','/contact','/.netlify/functions/hunt-twitch?action=login'];
+      const links=paths.map(href=>({href,getAttribute(){return this.href}}));
+      const stub={addEventListener(){},querySelectorAll(sel){return sel.includes('#th-links')?links:[]},
+        setAttribute(){},querySelector(){return {...stub}}};
+      vm.runInNewContext(read('assets/hall-nav.js'),{location:new URL('https://thorshall.gg/'+search),
+        document:{...stub,documentElement:{dataset},hidden:true,getElementById:id=>id==='th-head'?stub:null},
+        window:{...stub},URL,URLSearchParams});
+      assert.deepEqual(links.map(l=>l.href),paths.map((p,i)=>on&&i<3?p+'?preview=1':p));
+    }
+  }
+});
 test('bonus hunts start Twitch confirmation before predictions clear the callback marker',()=>{
   const page=read('bonus-hunt.html');
   const scripts=Array.from(page.matchAll(/<script\b[^>]*\bsrc="\/([^"?]+)[^"]*"[^>]*>/g));
@@ -179,7 +199,10 @@ test('minimal navigation and footer stay consistent on every public page',()=>{
     assert.doesNotMatch(top,/\/about|\/info|#guides|#about|>Guides</i);
     assert.match(top,/href="\/leaderboard"/);
     const foot=s.split('id="th-foot"')[1].split('</footer>')[0];
-    assert.equal(foot.match(/<a href=/g)?.length,4);
+    assert.equal(foot.match(/<a href=/g)?.length,5);
+    assert.equal(foot.split('https://www.gamblingtherapy.org/').length,2);
+    assert.match(foot,/18\+<\/span><a href="https:\/\/www\.gamblingtherapy\.org\/" target="_blank" rel="noopener noreferrer"/);
+    assert.ok(!s.split('<!--hall:footer-->')[0].includes('www.gamblingtherapy.org/'));
     assert.match(foot,/18\+/);
     assert.match(foot,/href="\/affiliate-disclosure"/);
     assert.doesNotMatch(foot,/commission|\/privacy|\/about|\/info/i);

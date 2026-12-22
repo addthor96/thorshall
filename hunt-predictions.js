@@ -228,7 +228,7 @@
       var number = element('span', 'prediction-feed-number', String(index + 1).padStart(2, '0'));
       var identity = element('div', 'prediction-feed-person');
       var name = element('strong', 'prediction-feed-name', '@' + item.username);
-      var detail = element('span', 'prediction-feed-detail', item.isMine ? accepting(context, data) ? 'Your prediction' : 'Your locked prediction' : item.verified ? 'Twitch prediction' : 'Earlier unverified entry');
+      var detail = element('span', 'prediction-feed-detail', item.isMine ? accepting(context, data) ? 'Your prediction' : 'Your locked prediction' : item.nameSource === 'rainbet' ? 'Rainbet username' : item.verified ? 'Twitch prediction' : 'Earlier unverified entry');
       var amount = element('strong', 'prediction-feed-amount', money(item.amountMinor, context.hunt.currency));
       append(identity, name, detail); append(row, number, identity, amount); nodes.feedList.appendChild(row);
     });
@@ -294,9 +294,10 @@
     nodes.submit = element('button', 'prediction-submit', 'Submit prediction'); nodes.submit.type = 'submit';
     nodes.cancel = element('button', 'prediction-cancel', 'Cancel'); nodes.cancel.type = 'button'; nodes.cancel.hidden = true;
     var formActions = element('div', 'prediction-form-actions'); append(formActions, nodes.submit, nodes.cancel);
-    var rules = element('p', 'prediction-rules', 'One free prediction per Twitch account. Your Twitch name and guess are public. Your Rainbet username and ID are required and visible only to you and the admin.');
+    var rules = element('p', 'prediction-rules', 'By submitting or editing, you agree to show your Rainbet username and guess publicly, including on the podium. Your Rainbet ID stays hidden.');
     rules.id = 'prediction-rules'; nodes.form.setAttribute('aria-describedby', rules.id);
-    append(nodes.form, amount.wrapper, hidden, formActions, rules);
+    nodes.submit.setAttribute('aria-describedby', rules.id);
+    append(nodes.form, amount.wrapper, hidden, rules, formActions);
     nodes.mine = element('div', 'prediction-mine'); nodes.mine.hidden = true;
     nodes.mineTitle = element('span', 'prediction-mine-label', 'Your locked prediction');
     nodes.mineAmount = element('strong'); nodes.mineName = element('span', 'prediction-mine-name');
@@ -338,7 +339,7 @@
       var pedestal = element('div', 'prediction-pedestal');
       var placeNumber = element('span', 'prediction-place-number', String(index + 1)); placeNumber.setAttribute('aria-hidden', 'true');
       pedestal.appendChild(placeNumber); append(card, details, pedestal);
-      return { card: card, name: name, guess: guess, difference: difference };
+      return { card: card, rank: rank, name: name, guess: guess, difference: difference };
     });
     // Keep result lookup in rank order while the podium places the winner in the center.
     [1, 0, 2].forEach(function (index) { podium.appendChild(nodes.places[index].card); });
@@ -447,12 +448,21 @@
     nodes.message.dataset.state = state.error ? 'error' : state.notice ? 'success' : state.authMessage ? 'info' : 'loading';
     nodes.places.forEach(function (place, index) {
       var winner = complete && data && Array.isArray(data.podium) && data.podium.find(function (entry) { return entry.place === index + 1; });
+      place.rank.textContent = places[index] + (winner && winner.nameSource === 'rainbet' ? ' · Rainbet' : '');
       place.name.textContent = winner ? '@' + winner.username : complete ? 'No entry' : 'To be decided';
       place.guess.hidden = place.difference.hidden = !winner;
       place.guess.textContent = winner ? money(winner.amountMinor, context.hunt.currency) : '';
       place.difference.textContent = winner ? winner.differenceMinor === 0 ? 'Exact prediction' : money(winner.differenceMinor, context.hunt.currency) + ' away' : '';
     });
     updateEntries(context, data);
+  }
+
+  function validName(item, mine) {
+    if (typeof item.username !== 'string') return false;
+    if (item.nameSource === 'rainbet') {
+      return /[\p{L}\p{N}]/u.test(item.username) && /^[\p{L}\p{M}\p{N}_.-]{1,64}$/u.test(item.username);
+    }
+    return item.nameSource === undefined && (mine ? /^[a-z0-9_]{1,25}$/ : /^[A-Za-z0-9_]{1,25}$/).test(item.username);
   }
 
   async function api(method, payload) {
@@ -476,10 +486,10 @@
       }
       if (data.huntId !== (method === 'GET' ? payload : payload.huntId) || !validWindowId(data.windowId) || typeof data.accepting !== 'boolean' || !Number.isSafeInteger(data.count) || data.count < 0
           || typeof data.authConfigured !== 'boolean' || !validViewer(data.viewer)
-          || data.mine !== null && (!data.mine || !revision(data.mine.revision) || typeof data.mine.username !== 'string' || !/^[a-z0-9_]{1,25}$/.test(data.mine.username)
+          || data.mine !== null && (!data.mine || !revision(data.mine.revision) || !validName(data.mine, true)
             || !Number.isSafeInteger(data.mine.amountMinor) || data.mine.amountMinor < 0 || data.mine.amountMinor > 100000000000)
           || !Array.isArray(data.entries) || data.entries.length > 2000 || data.entries.some(function (item) {
-            return !item || typeof item.username !== 'string' || !/^[A-Za-z0-9_]{1,25}$/.test(item.username) || !Number.isSafeInteger(item.amountMinor)
+            return !item || !validName(item, false) || !Number.isSafeInteger(item.amountMinor)
               || item.amountMinor < 0 || item.amountMinor > 100000000000 || typeof item.createdAt !== 'string' || !Number.isFinite(Date.parse(item.createdAt))
               || typeof item.isMine !== 'boolean' || typeof item.verified !== 'boolean';
           })) throw new Error('Predictions could not be confirmed. Please refresh predictions.');
@@ -622,7 +632,7 @@
         state.error = 'Enter an end balance from 0 to 1,000,000,000 using at most two decimal places.';
         nodes.amount.setAttribute('aria-invalid', 'true'); update(context); nodes.amount.focus(); return;
       }
-      try { state.pending = { huntId: context.hunt.id, windowId: state.summary.windowId, requestId: requestId(), viewerId: state.summary.viewer.id, expectedRevision: state.editing ? state.editRevision : null, amount: amount, website: nodes.website.value }; }
+      try { state.pending = { huntId: context.hunt.id, windowId: state.summary.windowId, requestId: requestId(), viewerId: state.summary.viewer.id, publishRainbetName: true, expectedRevision: state.editing ? state.editRevision : null, amount: amount, website: nodes.website.value }; }
       catch (error) { state.error = error.message; update(context); return; }
     }
     var payload = state.pending, windowEpoch = state.windowEpoch;

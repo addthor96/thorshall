@@ -35,6 +35,7 @@
         '<h2 id="hall-profile-title">Twitch &middot; <bdi>…</bdi> &middot; Rainbet</h2>' +
         '<label>Rainbet username<input name="rainbetName" maxlength="64" required autocapitalize="none" spellcheck="false"></label>' +
         '<label>Rainbet ID<input name="rainbetId" maxlength="128" required autocapitalize="none" spellcheck="false"></label>' +
+        '<p>Predictions you submit or edit show your Rainbet username publicly. Your ID stays private.</p>' +
         '<div class="hp-status" role="status"></div>' +
         '<div class="hp-actions"><button type="button">Cancel</button><button type="submit" disabled>Save profile</button></div></form>';
       const form = dialog.querySelector('form'), status = form.querySelector('.hp-status');

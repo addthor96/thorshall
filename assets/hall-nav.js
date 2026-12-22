@@ -2,6 +2,13 @@
   'use strict';
   const bar = document.getElementById('th-head');
   if (!bar) return;
+  // Carry the artwork trial between the three public scenes only.
+  if (document.documentElement?.dataset?.hallPreview === '1') {
+    for (const link of bar.querySelectorAll('.th-brand, #th-links a')) {
+      const path = link.getAttribute('href');
+      if (['/', '/bonus-hunt', '/leaderboard'].includes(path)) link.href = path + '?preview=1';
+    }
+  }
   const icelandic = bar.lang === 'is';
   const t = (en, is) => icelandic ? is : en;
   const menus = [...bar.querySelectorAll('details')];

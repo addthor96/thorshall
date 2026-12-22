@@ -76,7 +76,7 @@ test('loading waits for page load and idle time and respects motion preferences'
   }
 });
 
-test('the seven local effects realign on portrait switch, pause offscreen and resume once',()=>{
+for (const preview of [false,true]) test('fjord effects realign, pause and resume '+(preview?'with shore wash':'without changing the live shoreline'),()=>{
   const events={}, frames=new Map();
   let serial=0, view, resize, width=1440, height=648, position='64% 27%', paints=0;
   const waterDraws=new Map();
@@ -85,8 +85,13 @@ test('the seven local effects realign on portrait switch, pause offscreen and re
   const scene={querySelector:s=>s==='picture img'?photo:scene.root,append:child=>{scene.root=child;}};
   const gradient={addColorStop(){}};
   const makePixels=(w,h)=>({data:new Uint8ClampedArray(w*h*4)});
-  const doc={...target,createElement:()=>({
+  const doc={...target,documentElement:{dataset:preview?{hallPreview:'1'}:{}},createElement:()=>({
     style:{},children:[],append(child){this.children.push(child);},replaceChildren(){this.children=[];},
+    animate(keys,options){
+      this.motion={keys,options,playState:'running',
+        play(){this.playState='running';},pause(){this.playState='paused';},cancel(){this.playState='idle';}};
+      return this.motion;
+    },
     getContext(){return {canvas:this,createImageData:makePixels,getImageData:(x,y,w,h)=>makePixels(w,h),
       createRadialGradient:()=>gradient,createLinearGradient:()=>gradient,putImageData(){paints++;},
       drawImage(){
@@ -106,7 +111,26 @@ test('the seven local effects realign on portrait switch, pause offscreen and re
   assert.equal(frames.size,0);
   view([{isIntersecting:true}]);
   const root=scene.root;
-  assert.equal(root.children.length,7);
+  function checkWash(count,left,top,right,bottom) {
+    const wash=root.children.find(n=>n.className==='fjord-wash');
+    assert.equal(root.children.length,preview?8:7);
+    assert.equal(Boolean(wash),preview);
+    if(!preview)return [];
+    assert.equal(wash.children.length,count);
+    for (const strip of wash.children) {
+      const x=Number(strip.style.cssText.match(/left:([\d.]+)px/)[1]);
+      const y=Number(strip.style.cssText.match(/top:([\d.]+)px/)[1]);
+      assert.ok(x>=left && y>=top && x+strip.width<=right && y+strip.height<=bottom);
+      const {keys,options}=strip.motion;
+      assert.equal(options.iterations,Infinity);
+      assert.equal(keys[0].opacity,0);
+      assert.equal(keys.at(-1).opacity,0);
+      assert.ok(keys.some(frame=>frame.transform==='translate3d(0px,0px,0)' && frame.opacity>.8));
+      assert.ok(keys.every(frame=>/^translate3d/.test(frame.transform)));
+    }
+    return wash.children.map(strip=>strip.motion);
+  }
+  const desktop=checkWash(5,850,642,1186,700);
   assert.equal(root.children.filter(n=>n.className==='fjord-flame').length,4);
   assert.equal(root.children.filter(n=>n.className==='fjord-banner').length,2);
   assert.equal(root.children.filter(n=>n.className==='fjord-ripples').length,1);
@@ -116,7 +140,8 @@ test('the seven local effects realign on portrait switch, pause offscreen and re
   assert.equal(waterDraws.size,0);
   width=375;height=500;position='50% 50%';
   photo.naturalWidth=1086;photo.naturalHeight=1448;resize();events.load();
-  assert.equal(root.children.length,7);
+  assert.ok(desktop.every(wave=>wave.playState==='idle'));
+  const portrait=checkWash(7,500,850,1086,955);
   assert.ok(Math.abs(parseFloat(root.style.left))<.001);
   assert.equal(frames.size,1);
   step(75);
@@ -135,21 +160,24 @@ test('the seven local effects realign on portrait switch, pause offscreen and re
   for(const w of [320,390,430,640]){
     width=w;height=w*4/3;resize();
     step(w*2);step(w*2+8);step(w*2+34);
-    assert.equal(root.children.at(-1),water);
+    assert.equal(root.children.find(n=>n.className==='fjord-ripples'),water);
     assert.equal(frames.size,1);
   }
   assert.ok(paints>18);
   for(const change of [value=>{doc.hidden=value;events.visibilitychange();},
     value=>{reduced.matches=value;events.change();},value=>view([{isIntersecting:!value}])]){
     change(true);assert.equal(frames.size,0);assert.equal(root.hidden,true);
+    assert.ok(portrait.every(wave=>wave.playState==='paused'));
     change(false);assert.equal(frames.size,1);assert.equal(root.hidden,false);
+    assert.ok(portrait.every(wave=>wave.playState==='running'));
   }
   step(5000);
   assert.deepEqual(waterDraws,initialDraws,'mobile water must not repaint with the fire loop');
   photo.naturalWidth=2023;photo.naturalHeight=777;events.load();
-  assert.equal(root.children.length,7);
-  assert.equal(root.children.at(-1).className,'fjord-ripples');
-  assert.equal(root.children.at(-1).children.length,0);
+  assert.ok(portrait.every(wave=>wave.playState==='idle'));
+  checkWash(5,850,642,1186,700);
+  const ripples=root.children.find(n=>n.className==='fjord-ripples');
+  assert.equal(ripples.children.length,0);
   photo.naturalWidth=400;events.load();
   assert.equal(frames.size,0);
   assert.equal(root.hidden,true);

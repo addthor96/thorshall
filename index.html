@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
   <meta name="robots" content="index,follow,max-image-preview:large"/>
   <meta name="theme-color" content="#0b1018"/>
+  <script>if(new URLSearchParams(location.search).get("preview")==="1")document.documentElement.dataset.hallPreview="1";</script>
   <title>Thor's Hall | Live Giveaways &amp; Bonus Hunts</title>
   <meta name="description" content="Follow 4ddthor’s Twitch streams, see the community giveaway total and join the bonus hunt predictions."/>
   <link rel="canonical" href="https://thorshall.gg/"/>
@@ -41,11 +42,11 @@
   <link rel="preload" href="/img/thors-hall-fjord.webp" media="(min-width:641px)" as="image"/>
   <link rel="preload" href="/img/thors-hall-fjord-portrait.webp" media="(max-width:640px)" as="image"/>
   <link rel="stylesheet" href="/assets/hall-home.css?v=20261222-tide"/>
-  <link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-nav3">
+  <link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-names">
   <link rel="stylesheet" href="/assets/hall-profile.css?v=20261222-pair">
-  <script defer src="/assets/hall-nav.js?v=20261222-nav3"></script>
-  <script defer src="/assets/hall-profile.js?v=20261222-hall2"></script>
-  <script defer src="/assets/hall-home.js?v=20261222-tide"></script>
+  <script defer src="/assets/hall-nav.js?v=20261222-names"></script>
+  <script defer src="/assets/hall-profile.js?v=20261222-names"></script>
+  <script defer src="/assets/hall-home.js?v=20261222-swash"></script>
   <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
@@ -85,7 +86,7 @@
   </div>
 </main>
 <!--hall:footer-->
-<footer id="th-foot"><div class="th-foot-in"><div class="th-foot-top"><nav aria-label="Socials" id="th-social"><a href="https://www.twitch.tv/4ddthor" target="_blank" rel="noopener noreferrer" aria-label="Twitch" title="Twitch"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M5 2 2 6v14h5v3l4-3h4l6-6V2zm1.5 1.8H19V13l-3 3h-4l-3 3v-3H6.5zM11 7h1.7v5H11zm4.2 0h1.7v5h-1.7z"/></svg></a><a href="https://www.youtube.com/@AddThor" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="YouTube"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M23 7.3a3.5 3.5 0 0 0-2.4-2.5C18.4 4.2 12 4.2 12 4.2s-6.4 0-8.6.6A3.5 3.5 0 0 0 1 7.3C.5 9.2.5 12 .5 12s0 2.8.5 4.7a3.5 3.5 0 0 0 2.4 2.5c2.2.6 8.6.6 8.6.6s6.4 0 8.6-.6a3.5 3.5 0 0 0 2.4-2.5c.5-1.9.5-4.7.5-4.7s0-2.8-.5-4.7ZM10 8.5v7l6-3.5z"/></svg></a><a href="https://www.instagram.com/addthor/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/></g><circle cx="17.5" cy="6.8" r="1.2" fill="currentColor"/></svg></a></nav><div class="th-notices"><span class="th-age">18+</span><a href="/affiliate-disclosure">Affiliate disclosure</a></div></div></div></footer>
+<footer id="th-foot"><div class="th-foot-in"><div class="th-foot-top"><nav aria-label="Socials" id="th-social"><a href="https://www.twitch.tv/4ddthor" target="_blank" rel="noopener noreferrer" aria-label="Twitch" title="Twitch"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M5 2 2 6v14h5v3l4-3h4l6-6V2zm1.5 1.8H19V13l-3 3h-4l-3 3v-3H6.5zM11 7h1.7v5H11zm4.2 0h1.7v5h-1.7z"/></svg></a><a href="https://www.youtube.com/@AddThor" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="YouTube"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M23 7.3a3.5 3.5 0 0 0-2.4-2.5C18.4 4.2 12 4.2 12 4.2s-6.4 0-8.6.6A3.5 3.5 0 0 0 1 7.3C.5 9.2.5 12 .5 12s0 2.8.5 4.7a3.5 3.5 0 0 0 2.4 2.5c2.2.6 8.6.6 8.6.6s6.4 0 8.6-.6a3.5 3.5 0 0 0 2.4-2.5c.5-1.9.5-4.7.5-4.7s0-2.8-.5-4.7ZM10 8.5v7l6-3.5z"/></svg></a><a href="https://www.instagram.com/addthor/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/></g><circle cx="17.5" cy="6.8" r="1.2" fill="currentColor"/></svg></a></nav><div class="th-notices"><div class="th-support"><span class="th-age">18+</span><a href="https://www.gamblingtherapy.org/" target="_blank" rel="noopener noreferrer">Support at Gambling Therapy<svg width="14" height="14" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h7v7M21 3 10 14M10 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5"/></svg></a></div><a href="/affiliate-disclosure">Affiliate disclosure</a></div></div></div></footer>
 <!--/hall:footer-->
 </body>
 </html>

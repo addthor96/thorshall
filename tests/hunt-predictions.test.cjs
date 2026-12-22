@@ -135,6 +135,61 @@ test("the public roster includes every eligible locked prediction in chronologic
   assert.doesNotMatch(JSON.stringify(publicData.entries), /userId|identityHash|ipHash|requestId|test-session|192\.0\.2\./);
 });
 
+test("public Rainbet names come only from submitted profiles and never replace Twitch identity or reveal IDs", async () => {
+  const f = fixture(), cookie = f.user("twitchlogin","1254583537"), viewerId = f.identity(cookie).id;
+  const profile = f.predictions.records.get("member-" + viewerId);
+  profile.name = "Árni-10.Thor";
+  const shared = { ...guess("45"), publishRainbetName: true, viewerId };
+  for (const invalid of [{viewerId:undefined}, {publishRainbetName:"yes"}, {publicRainbetName:"forged"}, {username:"forged"}]) {
+    assert.equal((await submit(f,cookie,{...shared,...invalid})).statusCode,400);
+  }
+  const submitted = payload(await submit(f,cookie,shared));
+  assert.equal(submitted.viewer.login,"twitchlogin");
+  assert.equal(submitted.mine.username,profile.name);
+  assert.equal(submitted.mine.nameSource,"rainbet");
+  assert.equal(submitted.entries[0].isMine,true);
+  const original = profile.name;
+  profile.name = "LaterEdit";
+  assert.equal(payload(await submit(f,cookie,shared)).mine.username,original);
+  assert.equal((await submit(f,cookie,{...shared,publishRainbetName:undefined})).statusCode,409);
+  f.update(r=>{r.state.hunts[0].status="complete";});
+  const publicResult = await f.handle(event());
+  assert.doesNotMatch(publicResult.body,/twitchlogin|1254583537|private_ID|rainbetId|userId|LaterEdit|publicRainbetName/);
+  for (const result of [payload(publicResult).entries[0],payload(publicResult).podium[0]]) {
+    assert.equal(result.username,original);
+    assert.equal(result.nameSource,"rainbet");
+    assert.equal(result.amountMinor,4500);
+  }
+  const owner = require("../netlify/lib/hall-profile").createHandler({...f.options, isOwner:()=>true});
+  const roster = await owner(event("GET", {headers:{"x-thorshall-request":"hall-profile"}}));
+  assert.deepEqual(payload(roster).entries,[{username:"twitchlogin",amountMinor:4500,rainbetName:original,rainbetId:"private_ID"}]);
+});
+
+test("legacy profiles stay private until a new prediction version opts in and is admitted", async () => {
+  const f=fixture(), cookie=f.user(), viewerId=f.identity(cookie).id, first=guess();
+  await submit(f,cookie,first);
+  assert.equal((await submit(f,cookie,{...first,viewerId,publishRainbetName:true})).statusCode,409);
+  assert.doesNotMatch((await f.handle(event())).body,/SelfReported|rainbet/i);
+  const profile=f.predictions.records.get("member-"+viewerId);
+  const change={...guess("56"),viewerId,publishRainbetName:true,expectedRevision:first.requestId};
+  for(const name of [profile.id,viewerId]) {
+    profile.name=name;
+    assert.equal((await submit(f,cookie,change)).statusCode,422);
+  }
+  profile.name="NewAlias";
+  const update=payload(await submit(f,cookie,change));
+  assert.equal(update.mine.username,"NewAlias");
+  const ledger=f.predictions.records.get(P.ledgerKey("hunt-a"));
+  assert.equal(ledger.entries[0].username,"viewerone");
+  assert.equal(ledger.entries[0].rainbet.name,"SelfReported");
+  assert.doesNotMatch((await f.handle(event())).body,/SelfReported|private_ID|viewerone/);
+  ledger.entries[0].revisions[0].admittedAt=null;
+  delete ledger.entries[0].revisions[0].admissionOrder;
+  const pending=await f.handle(event());
+  assert.equal(payload(pending).entries[0].username,"viewerone");
+  assert.doesNotMatch(pending.body,/NewAlias|SelfReported|rainbet/i);
+});
+
 test("legacy anonymous records stay readable without being assigned to a real account or blocking its name", async () => {
   const f = fixture();
   const old = { requestId: crypto.randomUUID(), username: "realviewer", nameKey: "realviewer", amountMinor: 10000, identityHash: "a".repeat(64), ipHash: "b".repeat(64), createdAt: new Date(+BASE - 1000).toISOString() };

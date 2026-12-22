@@ -1,0 +1,44 @@
+/* Opt-in art direction. Keep the original backgrounds on all ordinary links. */
+html[data-hall-preview="1"] .hunt-gallery-page {
+  isolation:isolate;
+  background:#09131d;
+}
+html[data-hall-preview="1"] .hunt-gallery-page::before {
+  content:"";
+  display:block;
+  position:fixed;
+  z-index:-1;
+  pointer-events:none;
+  inset:-4px;
+  opacity:1;
+  background:
+    linear-gradient(180deg,#06122570 0%,#07152776 28%,#07142498 65%,#07101cdb),
+    url("/img/hall-journey.jpg") 50% 48% / cover no-repeat;
+  filter:blur(1.4px);
+}
+html[data-hall-preview="1"] #hall-ranking {
+  background:#080f17;
+  overflow:hidden;
+  display:grid;
+  align-items:center;
+}
+html[data-hall-preview="1"] #hall-ranking::before {
+  content:"";
+  position:absolute;
+  inset:-6px;
+  z-index:-1;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse at center,#07101bbf 0%,#080f1980 40%,#060e1821 84%),
+    linear-gradient(180deg,#040c1663,#070d1726 46%,#080e18b0),
+    url("/img/hall-vault.jpg") center 60% / cover no-repeat;
+  filter:blur(2.3px);
+}
+html[data-hall-preview="1"] #hall-ranking .board-launch {
+  padding:clamp(60px,10vh,150px) 0;
+  text-shadow:0 3px 18px #03070c;
+}
+@media(max-aspect-ratio: 1/1) {
+  html[data-hall-preview="1"] .hunt-gallery-page::before {background-position:22% center}
+  html[data-hall-preview="1"] #hall-ranking::before {background-position:81% center;filter:blur(1.8px)}
+}

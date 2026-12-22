@@ -200,7 +200,26 @@ test('valid entry posts the free prediction and shows the confirmed saved entry'
   assert.equal(call.body.username, undefined); assert.equal(call.body.viewerId, viewer.id); assert.equal(call.body.amount, '1234.50'); assert.equal(call.body.website, ''); assert.match(call.body.requestId, /^[0-9a-f-]{36}$/);
   assert.equal(call.body.expectedRevision, null);
   assert.equal(call.body.windowId, '0');
+  assert.equal(call.body.publishRainbetName, true);
+  assert.match(app.node('prediction-rules').textContent, /Rainbet username and guess publicly.*ID stays hidden/);
+  assert.equal(app.byClass('prediction-submit')[0].attributes['aria-describedby'],'prediction-rules');
   assert.equal(app.byClass('prediction-form')[0].hidden, true); assert.match(app.text(), /\$1,234\.50.*@thor_viewer · Saved for this hunt/); assert.match(app.text(), /Your prediction is saved/);
+});
+
+test('a public Rainbet name is labelled on the feed and podium while sign-in keeps the Twitch name', async () => {
+  const display = {username:'Árni-10.Player',nameSource:'rainbet',amountMinor:34500};
+  const list = [{...display,createdAt:'2026-11-19T01:00:00.000Z',isMine:false,verified:true}];
+  const app = await start(() => response(summary('hunt-a', {
+    count:1, accepting:false, status:'complete', mine:display, entries:list,
+    podium:[{...display,place:1,differenceMinor:0}]
+  })));
+  await app.view('hunt-a','complete');
+  assert.equal(app.byClass('prediction-account-name')[0].textContent,'@thor_viewer');
+  assert.equal(app.byClass('prediction-feed-name')[0].textContent,'@Árni-10.Player');
+  assert.equal(app.byClass('prediction-feed-detail')[0].textContent,'Rainbet username');
+  assert.equal(app.byClass('prediction-winner-name')[1].textContent,'@Árni-10.Player');
+  assert.equal(app.byClass('prediction-rank')[1].textContent,'1st place · Rainbet');
+  assert.match(app.byClass('prediction-mine-name')[0].textContent,/^@Árni-10\.Player/);
 });
 
 test('invalid fractional cents cannot submit', async () => {

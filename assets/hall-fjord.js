@@ -11,6 +11,9 @@ const desktop = {
   ],
   water:[0,585,1180,192],
   shore:[[0,599],[760,586],[928,585],[900,615],[854,649],[960,670],[1178,693],[1134,777],[0,777]],
+  // Short spans along the foot of each ledge: left x/y, right x/y.
+  ledges:[[858,652,921,655],[930,667,996,671],[986,671,1058,673],
+          [1059,680,1128,684],[1122,684,1185,685]],
   reflections:[853,1036,1123]
 };
 const portrait = {
@@ -24,6 +27,8 @@ const portrait = {
   ],
   water:[0,740,1086,400],
   shore:[[0,747],[345,740],[298,793],[473,826],[453,861],[650,890],[1086,941],[1086,1140],[0,1140]],
+  ledges:[[503,861,601,872],[591,871,677,879],[674,881,741,886],
+          [733,889,794,895],[792,898,898,906],[883,905,962,913],[959,917,1085,932]],
   reflections:[[297,770],[415,820],[466,844],[641,897],[903,935]]
 };
 const { sin, cos, PI, min, max } = Math;
@@ -241,6 +246,43 @@ function portraitWaves(root) {
   }
 }
 
+// A small swell runs diagonally into each rock, breaks, then drains back.
+// Paint the ragged crest once. Only the compositor moves these narrow strips.
+function shoreWash(root, layout) {
+  if (document.documentElement?.dataset?.hallPreview!=='1') return [];
+  const bank=document.createElement('div');
+  if (typeof bank.animate!=='function') return [];
+  bank.className='fjord-wash';
+  bank.style.cssText='position:absolute;left:0;top:0';
+  root.append(bank);
+  const size=layout===portrait ? 1.7 : 1;
+  return layout.ledges.map(([x,y,end,bottom],i)=>{
+    const w=end-x, h=Math.ceil(bottom-y+16*size);
+    const ctx=layer(bank,'foam',x,y-5*size,w,h);
+    for(let u=0;u<w;u++){
+      const f=u/w, edge=sin(PI*f);
+      const surfaceY=5*size+(bottom-y)*f+size*(1.4*noise(u*.08,i)+.6*sin(u*.33));
+      const foam=clamp(.55+noise(u*.18,i+13)*1.25);
+      ctx.fillStyle='#89bed8';
+      ctx.globalAlpha=.26*edge;
+      ctx.fillRect(u,surfaceY,1,4*size);
+      ctx.fillStyle='#dcf4ff';
+      ctx.globalAlpha=edge*(.26+.74*foam);
+      ctx.fillRect(u,surfaceY-foam*size,1,(1+1.65*foam)*size);
+      // Broken secondary glints below the crest.
+      ctx.globalAlpha=edge*foam*.58;
+      ctx.fillRect(u,surfaceY+(5+noise(u*.12,23)*3)*size,1,1.1*size);
+    }
+    const at=(offset,dx,dy,opacity)=>({offset,opacity,
+      transform:'translate3d('+(dx*size)+'px,'+(dy*size)+'px,0)'});
+    const duration=4800+sin(i*2.7)*480;
+    return ctx.canvas.animate([
+      at(0,-20,10,0),at(.22,-7,3,.32),at(.34,0,0,.95),
+      at(.40,1,-.7,.65),at(.54,-2,1,.28),at(.75,-9,6,0),at(1,-9,6,0)
+    ],{duration,delay:i*435-duration*1.39,iterations:Infinity});
+  });
+}
+
 export function start(scene,reduced) {
   const photo=scene.querySelector('picture img');
   if (!photo || reduced.matches || scene.querySelector('.fjord-motion')) return;
@@ -248,7 +290,7 @@ export function start(scene,reduced) {
   root.className='fjord-motion';
   root.style.cssText='position:absolute;pointer-events:none;transform-origin:0 0;opacity:0;transition:opacity .65s';
   scene.append(root);
-  let current, elements=[], visible=false, id=0, last=0, elapsed=0, averageCost=2;
+  let current, elements=[], foam=[], visible=false, id=0, last=0, elapsed=0, averageCost=2;
   function position() {
     const layout = photo.naturalWidth===desktop.width ? desktop : portrait;
     if (photo.naturalWidth!==layout.width || photo.naturalHeight!==layout.height) {
@@ -263,6 +305,7 @@ export function start(scene,reduced) {
     root.style.transform='scale('+scale+')';
     root.hidden=false;
     if (layout===current) return;
+    for (const wave of foam) wave.cancel();
     root.replaceChildren();
     elements=[
       ...layout.fires.map((p,i)=>brazier(root,p,i)),
@@ -270,16 +313,20 @@ export function start(scene,reduced) {
     ];
     if (layout===portrait) portraitWaves(root);
     else elements.push(waves(root));
+    foam=shoreWash(root,layout);
     current=layout;
   }
   function update() {
     cancelAnimationFrame(id);
     last=0;
-    if (!visible || reduced.matches || document.hidden) {
-      root.hidden=true;
-      return;
+    root.hidden=!visible || reduced.matches || document.hidden;
+    if (!root.hidden) {
+      try { position(); } catch { dispose(); return; }
     }
-    try { position(); } catch { dispose(); return; }
+    for (const wave of foam) {
+      if (root.hidden) wave.pause();
+      else if (wave.playState==='paused') wave.play();
+    }
     if (!root.hidden) id=requestAnimationFrame(tick);
   }
   function tick(now) {
@@ -301,6 +348,7 @@ export function start(scene,reduced) {
   const view=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;update();});
   function dispose() {
     cancelAnimationFrame(id);
+    for (const wave of foam) wave.cancel();
     view.disconnect();
     resize.disconnect();
     reduced.removeEventListener('change',update);

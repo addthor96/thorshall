@@ -76,20 +76,22 @@ function parseBody(event) {
   const raw = event.isBase64Encoded ? Buffer.from(event.body, "base64").toString("utf8") : event.body;
   if (Buffer.byteLength(raw) > MAX_BODY_BYTES) throw new PredictionError(413, "This prediction is too large.");
   let body; try { body = JSON.parse(raw); } catch { throw new PredictionError(400, "Send a valid prediction."); }
-  const allowed = ["huntId", "requestId", "amount", "website", "viewerId", "expectedRevision", "windowId"];
+  const allowed = ["huntId", "requestId", "amount", "website", "viewerId", "expectedRevision", "windowId", "publishRainbetName"];
   if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => !allowed.includes(key))) throw new PredictionError(400, "Unsupported prediction fields.");
   if (body.website !== "") throw new PredictionError(400, "This prediction could not be accepted.");
   if (typeof body.huntId !== "string" || !ID.test(body.huntId) || typeof body.requestId !== "string" || !UUID.test(body.requestId)) throw new PredictionError(400, "Refresh this hunt page before predicting.");
   if (body.viewerId !== undefined && (typeof body.viewerId !== "string" || !TWITCH_ID.test(body.viewerId))) throw new PredictionError(400, "Refresh your Twitch sign-in before predicting.");
+  if (body.publishRainbetName !== undefined && (body.publishRainbetName !== true || !body.viewerId)) throw new PredictionError(400, "Review your public prediction name before submitting.");
   if (body.expectedRevision !== undefined && body.expectedRevision !== null && (typeof body.expectedRevision !== "string" || !UUID.test(body.expectedRevision))) throw new PredictionError(400, "Refresh your saved prediction before changing it.");
   if (body.windowId !== undefined && !validWindowId(body.windowId)) throw new PredictionError(400, "Refresh this hunt's prediction window before saving.");
   return { huntId: body.huntId, requestId: body.requestId.toLowerCase(), amountMinor: parseAmount(body.amount), expectedRevision: body.expectedRevision?.toLowerCase() || null,
-    windowId: body.windowId?.toLowerCase() || "0",
+    windowId: body.windowId?.toLowerCase() || "0", publishRainbetName: body.publishRainbetName === true,
     ...(body.viewerId !== undefined ? { viewerId: body.viewerId } : {}) };
 }
 function emptyLedger(hunt) { return { schema: 1, huntId: hunt.id, currency: hunt.currency, entries: [] }; }
 function validAdmission(version) {
-  return (version.windowId === undefined || validWindowId(version.windowId))
+  return (version.publicRainbetName === undefined || normalize(version.publicRainbetName)?.name === version.publicRainbetName)
+    && (version.windowId === undefined || validWindowId(version.windowId))
     && (version.expectedRevision === undefined || version.expectedRevision === null || typeof version.expectedRevision === "string" && UUID.test(version.expectedRevision))
     && (version.admissionOrder === undefined || Number.isSafeInteger(version.admissionOrder) && version.admissionOrder > 0 && timestamp(version.admittedAt))
     && (version.admittedAt === undefined ? version.windowId === undefined : version.admittedAt === null || timestamp(version.admittedAt) && version.admittedAt >= version.createdAt);
@@ -159,7 +161,7 @@ function eligibleEntries(ledger, record, hunt) {
     const versions = [entry, ...(entry.revisions || [])].filter(version => versionEligible(record, hunt.id, version));
     if (!versions.length) return [];
     const latest = versions[versions.length - 1];
-    return [{ ...entry, username: latest.username, amountMinor: latest.amountMinor, requestId: latest.requestId,
+    return [{ ...entry, username: latest.username, publicRainbetName: latest.publicRainbetName, amountMinor: latest.amountMinor, requestId: latest.requestId,
       updatedAt: latest.admittedAt || latest.createdAt, acceptedOrder: latest.admissionOrder || latest.sequence || order + 1, edited: latest !== entry }];
   });
 }
@@ -178,24 +180,32 @@ function accepting(record, hunt, ledger) {
   return record.state.settings?.public === true && record.state.activeId === hunt.id && hunt.status === "collecting"
     && !cutoffFor(record, hunt.id) && ledger.currency === hunt.currency;
 }
+// The submitted version is the sole source of public labels. Never fall back
+// to private profile fields on old entries or to a member's current profile.
+function publicName(entry) {
+  if (entry.authKind === "twitch" && entry.publicRainbetName) {
+    return { username: entry.publicRainbetName, nameSource: "rainbet" };
+  }
+  return { username: entry.username };
+}
 function summary(ledger, record, hunt, viewer) {
   const entries = eligibleEntries(ledger, record, hunt), own = viewer ? entries.find(entry => entry.authKind === "twitch" && entry.userId === viewer.id) : null;
   // The public roster deliberately projects only display fields. Authentication,
   // request, and abuse-prevention identifiers remain in the server ledger.
   const publicEntries = entries.map((entry, order) => ({ entry, order }))
     .sort((a, b) => a.entry.createdAt.localeCompare(b.entry.createdAt) || a.order - b.order)
-    .map(({ entry }) => ({ username: entry.username, amountMinor: entry.amountMinor, createdAt: entry.createdAt, ...(entry.edited ? { updatedAt: entry.updatedAt } : {}),
+    .map(({ entry }) => ({ ...publicName(entry), amountMinor: entry.amountMinor, createdAt: entry.createdAt, ...(entry.edited ? { updatedAt: entry.updatedAt } : {}),
       verified: entry.authKind === "twitch", isMine: !!viewer && entry.authKind === "twitch" && entry.userId === viewer.id }));
   let podium = [];
   if (hunt.status === "complete") {
     const end = finalBalanceMinor(hunt);
     podium = entries.map((entry, order) => ({ ...entry, order, differenceMinor: Math.abs(entry.amountMinor - end) }))
       .sort((a, b) => a.differenceMinor - b.differenceMinor || a.updatedAt.localeCompare(b.updatedAt) || a.acceptedOrder - b.acceptedOrder || a.order - b.order)
-      .slice(0, 3).map((entry, index) => ({ place: index + 1, username: entry.username, amountMinor: entry.amountMinor, differenceMinor: entry.differenceMinor }));
+      .slice(0, 3).map((entry, index) => ({ place: index + 1, ...publicName(entry), amountMinor: entry.amountMinor, differenceMinor: entry.differenceMinor }));
   }
   return { ok: true, huntId: hunt.id, currency: hunt.currency, status: hunt.status, windowId: windowFor(record, hunt.id).id,
     accepting: accepting(record, hunt, ledger), count: entries.length, entries: publicEntries,
-    mine: own ? { username: own.username, amountMinor: own.amountMinor, createdAt: own.createdAt, updatedAt: own.updatedAt, revision: own.requestId } : null, podium,
+    mine: own ? { ...publicName(own), amountMinor: own.amountMinor, createdAt: own.createdAt, updatedAt: own.updatedAt, revision: own.requestId } : null, podium,
     ...(ledger.currency !== hunt.currency ? { message: "The hunt currency changed. Earlier predictions cannot be ranked for this currency." } : {}) };
 }
 function operationFor(ledger, requestId) {
@@ -208,6 +218,7 @@ function operationFor(ledger, requestId) {
 }
 function matchingRetry(saved, operation, viewer) {
   return saved.version.requestId === operation.requestId && saved.entry.authKind === "twitch" && saved.entry.userId === viewer.id
+    && (saved.version.publicRainbetName !== undefined) === operation.publishRainbetName
     && saved.version.amountMinor === operation.amountMinor && (Object.prototype.hasOwnProperty.call(saved.version, "expectedRevision") ? saved.version.expectedRevision : saved.version.parentRevision || null) === operation.expectedRevision
     && (saved.version.windowId || "0") === operation.windowId;
 }
@@ -266,10 +277,13 @@ function createHandler({ connectHunts, connectPredictions, now = () => new Date(
         }
       }
       if (!priorRequest && (!accepting(current.record, current.hunt, ledger) || windowFor(current.record, huntId).id !== operation.windowId)) throw new PredictionError(409, "Predictions changed or closed for this hunt. Refresh before saving.");
-      // The first submitted details stay with this hunt even when the member
-      // later changes their profile. Never include them in public projections.
+      // The original account pair stays private for owner reconciliation. A
+      // public name is saved independently on each explicitly shared version.
       const rainbet = await readProfile(predictionStore, auth.viewer.id);
       if (!rainbet?.id) return json(422, { ok: false, needsProfile: true, error: "Enter your Rainbet username and ID to predict." });
+      if (operation.publishRainbetName && (rainbet.name.toLowerCase() === rainbet.id.toLowerCase() || rainbet.name === auth.viewer.id)) {
+        return json(422, { ok: false, needsProfile: true, error: "Enter your Rainbet username separately from your account ID." });
+      }
       const ip = typeof event.clientIp === "string" && event.clientIp.length < 100 ? event.clientIp : "unavailable";
       const ipHash = hmac(secret, "prediction-ip-v1:" + at.toISOString().slice(0, 10) + ":" + ip);
       let duplicate = false, editing = false;
@@ -293,6 +307,7 @@ function createHandler({ connectHunts, connectPredictions, now = () => new Date(
         const savedAt = now().toISOString();
         if (!timestamp(savedAt) || lastStored && savedAt < lastStored.createdAt) throw new Error("Invalid prediction clock");
         const version = { requestId: operation.requestId, username: auth.viewer.login, nameKey: auth.viewer.login, amountMinor: operation.amountMinor,
+          ...(operation.publishRainbetName ? { publicRainbetName: rainbet.name } : {}),
           ipHash, createdAt: savedAt, sequence: nextSequence(ledger), windowId: operation.windowId, admittedAt: null, expectedRevision: operation.expectedRevision };
         const next = { ...ledger, entries: [...ledger.entries] };
         if (own) next.entries[ownIndex] = { ...own, rainbet: own.rainbet || rainbet, revisions: [...(own.revisions || []), { ...version, parentRevision: lastStored.requestId }] };
