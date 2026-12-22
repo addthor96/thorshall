@@ -41,7 +41,7 @@
   </script>
   <link rel="preload" href="/img/thors-hall-fjord.webp" media="(min-width:641px)" as="image"/>
   <link rel="preload" href="/img/thors-hall-fjord-portrait.webp" media="(max-width:640px)" as="image"/>
-  <link rel="stylesheet" href="/assets/hall-home.css?v=20261222-surface"/>
+  <link rel="stylesheet" href="/assets/hall-home.css?v=20261222-rewards"/>
   <link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-footer">
   <link rel="stylesheet" href="/assets/hall-profile.css?v=20261222-pair">
   <script defer src="/assets/hall-nav.js?v=20261222-names"></script>
@@ -57,6 +57,17 @@
 <!--/hall:header-->
 
 <main id="hall-main">
+  <svg aria-hidden="true" class="brand-filter" width="0" height="0">
+    <defs>
+      <!-- Remove the icons' black matte even when mobile compositing skips screen blending. -->
+      <filter id="reward-alpha" color-interpolation-filters="sRGB">
+        <feColorMatrix type="matrix" values="1 0 0 0 0
+                                             0 1 0 0 0
+                                             0 0 1 0 0
+                                             4 8 4 0 -0.08"/>
+      </filter>
+    </defs>
+  </svg>
   <section class="th-hero" aria-labelledby="hall-title">
     <div class="th-mast">
       <h1 id="hall-title" class="th-duo"><a href="/join?src=home-title&amp;campaign=thorshall" aria-label="Thor × Rainbet" target="_blank" rel="sponsored nofollow noopener noreferrer"><span class="th-gold">THOR</span><span class="th-cross" aria-hidden="true">×</span><span class="th-rainbet"><svg class="brand-filter" aria-hidden="true" width="0" height="0"><defs><filter id="hall-gold" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="table" tableValues="0.04 0.13 0.35 0.74 1"/><feFuncG type="table" tableValues="0.03 0.08 0.21 0.52 0.888"/><feFuncB type="table" tableValues="0.02 0.04 0.09 0.25 0.618"/></feComponentTransfer></filter></defs></svg><img src="/img/rainbet-logo.png" width="495" height="223" alt="Rainbet"></span></a></h1>

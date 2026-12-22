@@ -351,6 +351,7 @@ button:focus-visible {outline:3px solid var(--gold);outline-offset:5px}
 .launch-strip::after{content:"";position:absolute;inset:16% auto 16% 50%;width:1px;background:linear-gradient(transparent,#d7b77980,transparent)}
 .launch-strip :is(section,a){display:flex;align-items:center;justify-content:center;gap:clamp(8px,1.25vw,20px);color:#fff0d0;text-decoration:none}
 .launch-strip img,.board-launch img{object-fit:contain;mix-blend-mode:screen;filter:brightness(1.13) saturate(1.12);width:clamp(82px,9vw,132px);height:auto}
+.launch-strip img{filter:url("#reward-alpha") brightness(1.13) saturate(1.12)}
 .launch-strip h2{margin:0;font:500 clamp(22px,2.2vw,34px)/1.1 Georgia,serif;letter-spacing:-.036em;text-shadow:0 2px 8px #000}
 .launch-strip a:hover h2{color:#ffda98}.launch-tag{font:650 11px/1.25 "Segoe UI",sans-serif;color:#f0c886;border:1px solid #dfb97960;background:#d79c3612;border-radius:5px;letter-spacing:.12em;padding:5px 8px}
 .board-launch{text-align:center;padding:clamp(60px,9vw,140px) 0 100px}.board-launch img{width:clamp(126px,13vw,198px)}
