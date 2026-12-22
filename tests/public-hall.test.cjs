@@ -7,6 +7,33 @@ const path = require('node:path');
 const {pages, render, homeIdentity} = require('../netlify/lib/render-hall.cjs');
 const {standings, renderRewards, renderStandings} = require('../netlify/lib/hall-rewards.cjs');
 const read = name => fs.readFileSync(path.join(__dirname,'..',name), 'utf8');
+test('bonus hunts start Twitch confirmation before predictions clear the callback marker',()=>{
+  const page=read('bonus-hunt.html');
+  const scripts=Array.from(page.matchAll(/<script\b[^>]*\bsrc="\/([^"?]+)[^"]*"[^>]*>/g));
+  const location=new URL('https://thorshall.gg/bonus-hunt?twitch=connected#hunt=last_2');
+  const history={replaceState(_state,_title,url){location.href=new URL(url,location).href;}};
+  const nodes=new Map();
+  const node={
+    addEventListener(){},querySelectorAll(){return [];},
+    setAttribute(name,value){this[name]=value;},
+    querySelector(selector){
+      if(!nodes.has(selector))nodes.set(selector,{...node});
+      return nodes.get(selector);
+    }
+  };
+  // Keep network polling paused while the two real startup scripts share one URL.
+  const context=vm.createContext({URL,URLSearchParams,location,history,
+    document:{...node,hidden:true,getElementById:id=>id==='th-head'?node:null},
+    window:{...node,history}});
+  for(const [tag,file] of scripts){
+    if(!['assets/hall-nav.js','hunt-predictions.js'].includes(file))continue;
+    assert.match(tag,/\bdefer\b/);
+    assert.doesNotMatch(tag,/\basync\b/);
+    vm.runInContext(read(file),context,{filename:file});
+  }
+  assert.equal(node.querySelector('#th-login')['aria-busy'],'true');
+  assert.equal(location.href,'https://thorshall.gg/bonus-hunt#hunt=last_2');
+});
 test('the live sitemap advertises exactly the public canonical pages and their share previews',()=>{
   const origin='https://thorshall.gg';
   assert.ok(read('robots.txt').includes('Sitemap: '+origin+'/sitemap.xml'));

@@ -4,13 +4,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const {isPublic} = require('../netlify/lib/publish-site.cjs');
+const {isPublic,stage,verifyAssets} = require('../netlify/lib/publish-site.cjs');
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
 test('the static site includes public media and excludes server and tooling files', () => {
   for (const file of ['index.html','robots.txt','sitemap.xml','_headers','_redirects','site.webmanifest',
-    'assets/hall-home.js','img/slots/ten.png','videos/deposit.webp','videos/withdraw.mp4',
+    'assets/hall-home.js','img/slots/ten.png','videos/deposit.webp','videos/rainbet-withdraw-exodus-en.mp4',
     'assets/partner-dashboard.js','assets/admin.css','hunt-admin.js','a'.repeat(32)+'.txt']) {
     assert.ok(isPublic(file),file);
   }
@@ -19,6 +19,50 @@ test('the static site includes public media and excludes server and tooling file
     'node_modules/library/index.js','docs/giveaways.md','assets/.hidden.js','img/../private.js']) {
     assert.equal(isPublic(file),false,file);
   }
+});
+
+test('deploy checks cover responsive images, styles, dynamic imports, videos and dashboard templates',()=>{
+  const pages={
+    'index.html':'<img srcset="/img/hero.webp 2x, /img/new.webp 3x"><link href="/assets/site.css?v=1">',
+    'info.html':'<a href="/videos/guide.mp4">Watch</a><img src="https://other.example/banner.png">',
+    'assets/site.css':'body {background:url(../img/hero.webp)}',
+    'assets/site.js':"import('/assets/waves.js?v=2')",
+    'netlify/lib/admin-page.js':'<script src="/assets/admin.js" defer></script>'
+  };
+  const files=new Set(['index.html','info.html','assets/site.css','assets/site.js',
+    'assets/waves.js','img/hero.webp','img/new.webp','videos/guide.mp4','assets/admin.js']);
+  const source=name=>pages[name]||'';
+  assert.doesNotThrow(()=>verifyAssets(files,source));
+  for(const file of ['img/new.webp','img/hero.webp','videos/guide.mp4','assets/waves.js','assets/admin.js','assets/site.css']){
+    const incomplete=new Set(files);
+    incomplete.delete(file);
+    assert.throws(()=>verifyAssets(incomplete,source),error=>error.message.includes(' -> '+file));
+  }
+});
+
+test('repeated deploy builds retain the public files and reject empty or leftover files', t=>{
+  const temp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'thorshall-stage-'));
+  t.after(()=>fs.rmSync(temp,{recursive:true,force:true}));
+  const out=path.join(temp,'dist');
+  const put=(file,text)=>{
+    const dest=path.join(temp,file);
+    fs.mkdirSync(path.dirname(dest),{recursive:true});
+    fs.writeFileSync(dest,text);
+  };
+  for(const file of ['_headers','_redirects','robots.txt','sitemap.xml','site.webmanifest',
+    'index.html','404.html','contact.html','join.html','netlify/lib/admin-page.js',
+    'netlify/lib/partner-dashboard-page.js','netlify/views/hunts-admin.html','netlify/functions/gsc-dashboard.js'])put(file,'fixture');
+  put('index.html','<script src="/assets/start.js"></script>');
+  put('assets/start.js','first');
+  assert.equal(stage(temp,out),10);
+  assert.ok(!fs.existsSync(path.join(out,'netlify')));
+  put('assets/start.js','second');
+  assert.equal(stage(temp,out),10);
+  assert.equal(fs.readFileSync(path.join(out,'assets/start.js'),'utf8'),'second');
+  put('assets/start.js','');
+  assert.throws(()=>stage(temp,out),/Empty public file/);
+  put('dist/old.html','leftover');
+  assert.throws(()=>stage(temp,out),/clean dist/);
 });
 
 test('contact aliases and all numbered campaign pages keep their intended destinations', () => {

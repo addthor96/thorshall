@@ -63,6 +63,8 @@
   function controls() {
     const busy = locked || saving || Boolean(pendingSave);
     refresh.disabled = busy || hasUnsavedChanges();
+    // Keep the only save, retry and cancel controls visible until the draft is resolved.
+    search.disabled = filter.disabled = refresh.disabled || !byId("directory-error").hidden;
     if (editor) {
       editor.notes.disabled = busy;
       editor.workflow.disabled = busy;
@@ -131,6 +133,7 @@
   }
 
   function applyFilter() {
+    if (search.disabled || filter.disabled) return;
     const query = search.value.trim().toLowerCase();
     let visible = 0;
     for (const entry of entries) {
@@ -232,6 +235,7 @@
     editor.notes.value = "";
     editor = null;
     controls();
+    applyFilter();
   }
 
   async function saveNotes(event) {
@@ -256,7 +260,7 @@
       pendingSave = null;
       saving = false;
       closeEditor();
-      totals(); applyFilter();
+      totals();
       message(card.message, "Private workflow and notes saved.");
     } catch (error) {
       if (sequence !== generation || locked || leaving) return;

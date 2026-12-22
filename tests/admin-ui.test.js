@@ -167,6 +167,45 @@ test("T7 appears with campaigns and never uses the numbered partner stats API", 
   assert.equal(smt.hidden, true);
 });
 
+test("draft notes and workflow changes keep save and cancel in reach without losing the current filters", async () => {
+  const app = await start();
+  const search = app.nodes.get("partner-search"), filter = app.nodes.get("workflow-filter");
+  search.value = "t2"; search.fire("input");
+  filter.value = "review"; filter.fire("change");
+  const card = app.card("t2");
+  card.find("partner-edit-toggle").fire("click");
+  const form = card.find("notes-form");
+  const notes = form.descendants().find(node => node.tagName === "textarea");
+  const workflow = form.descendants().find(node => node.tagName === "select");
+  notes.value = "Draft"; notes.fire("input");
+  assert.equal(search.disabled, true);
+  assert.equal(filter.disabled, true);
+  // A queued filter event must not hide the only editor that can resolve this draft.
+  search.value = "t1"; search.fire("input");
+  assert.equal(card.hidden, false);
+  search.value = "t2";
+  notes.value = fixture[1].management.notes; notes.fire("input");
+  assert.equal(search.disabled, false);
+  assert.equal(filter.disabled, false);
+  workflow.value = "paused"; workflow.fire("change");
+  assert.equal(filter.disabled, true);
+  form.descendants().find(node => node.textContent === "Cancel").fire("click");
+  assert.equal(search.disabled, false);
+  assert.equal(filter.disabled, false);
+  assert.equal(search.value, "t2");
+  assert.equal(filter.value, "review");
+  assert.equal(card.hidden, false);
+  assert.equal(app.card("t1").hidden, true);
+  card.find("partner-edit-toggle").fire("click");
+  workflow.value = "paused"; workflow.fire("change");
+  await form.fire("submit");
+  assert.equal(search.disabled, false);
+  assert.equal(filter.disabled, false);
+  assert.equal(card.hidden, true);
+  filter.value = "paused"; filter.fire("change");
+  assert.equal(card.hidden, false);
+});
+
 test("private note saves use expected revision and an ambiguous retry keeps the identical payload", async () => {
   let attempt = 0;
   const app = await start({ mutate: async (url, payload) => ++attempt === 1 ? new Error("Connection lost") : { ok: true, partner: { ...structuredClone(fixture[1]), management: { ...payload, revision: 2 } } } });
@@ -183,6 +222,13 @@ test("private note saves use expected revision and an ambiguous retry keeps the 
   await form.fire("submit");
   assert.equal(notes.disabled, true);
   assert.match(form.textContent, /Retry save/);
+  const search = app.nodes.get("partner-search"), filter = app.nodes.get("workflow-filter");
+  assert.equal(search.disabled, true);
+  assert.equal(filter.disabled, true);
+  filter.value = "active"; filter.fire("change");
+  assert.equal(card.hidden, false);
+  filter.value = "all";
+  assert.equal(form.descendants().find(node => node.textContent === "Retry save").disabled, false);
   let prevented = false;
   app.events.get("beforeunload")({ preventDefault() { prevented = true; } });
   assert.equal(prevented, true);
@@ -192,6 +238,8 @@ test("private note saves use expected revision and an ambiguous retry keeps the 
   assert.equal(writes[0].options.body, writes[1].options.body);
   assert.equal(JSON.parse(writes[0].options.body).expectedRevision, 1);
   assert.equal(form.hidden, true);
+  assert.equal(search.disabled, false);
+  assert.equal(filter.disabled, false);
   assert.equal(card.find("partner-workflow").textContent, "On hold");
   assert.equal(app.nodes.get("summary-review").textContent, "0");
 });
@@ -210,6 +258,8 @@ test("expired session clears all private data and stops queued requests", async 
   const partners = Array.from({ length: 6 }, (_, index) => ({ ...structuredClone(fixture[0]), code: `t${index + 1}`, landingPath: `/t${index + 1}`, dashboardPath: `/t${index + 1}-dashboard` }));
   const app = await start({ directory: () => ({ ok: true, partners }), stats: () => ({ status: 401 }) });
   assert.equal(app.nodes.get("session-error").hidden, false);
+  assert.equal(app.nodes.get("partner-search").disabled, true);
+  assert.equal(app.nodes.get("workflow-filter").disabled, true);
   assert.equal(app.nodes.get("partner-list").children.length, 0);
   assert.equal(app.nodes.get("summary-total").textContent, "—");
   assert.equal(app.nodes.get("refresh-all").disabled, true);

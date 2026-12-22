@@ -17,6 +17,31 @@ function isPublic(file) {
   return publicFolders.has(parts[0]) && /\.(?:js|css|png|webp|jpe?g|avif|svg|ogg|mp4|woff2?)$/i.test(file);
 }
 
+// Check actual asset paths, including the pages rendered by functions.
+function verifyAssets(files, read) {
+  const templates = ['netlify/lib/admin-page.js','netlify/lib/partner-dashboard-page.js',
+    'netlify/views/hunts-admin.html','netlify/functions/gsc-dashboard.js'];
+  const missing = new Set();
+  for (const file of [...files, ...templates]) {
+    if (!/\.(?:html|css|js)$/.test(file)) continue;
+    const source = read(file);
+    const check = value => {
+      if (!value || !/\.(?:js|css|png|webp|jpe?g|ico|svg|ogg|mp4|avif|webmanifest|woff2?)(?:[?#]|$)/i.test(value)
+          || /^(?:data:|blob:|#)|[{}$]/.test(value)) return;
+      const url = new URL(value, 'https://thorshall.gg/' + file);
+      if (url.origin !== 'https://thorshall.gg') return;
+      const asset = decodeURIComponent(url.pathname.slice(1));
+      if (!files.has(asset)) missing.add(file + ' -> ' + asset);
+    };
+    for (const [,url] of source.matchAll(/\b(?:src|href|poster|data-src)\s*=\s*["']([^"']{1,512})["']/gi)) check(url);
+    for (const [,list] of source.matchAll(/\bsrcset\s*=\s*["']([^"']{1,2048})["']/gi)) {
+      for (const item of list.split(',')) check(item.trim().split(/\s+/)[0]);
+    }
+    for (const [,url] of source.matchAll(/\b(?:url|import)\(\s*["']?([^'"\s)]+)["']?\s*\)/gi)) check(url);
+  }
+  if (missing.size) throw Error('Missing public assets:\n' + [...missing].join('\n'));
+}
+
 function stage(root, output) {
   // Allow repeat builds without ever publishing stray files from an older output.
   if (fs.existsSync(output)) {
@@ -28,7 +53,7 @@ function stage(root, output) {
       }
     }
   }
-  let count = 0;
+  const files = new Set();
   function visit(folder) {
     for (const entry of fs.readdirSync(path.join(root, folder), {withFileTypes:true})) {
       const file = folder ? folder + '/' + entry.name : entry.name;
@@ -37,14 +62,16 @@ function stage(root, output) {
       const dest = path.join(output, file);
       fs.mkdirSync(path.dirname(dest), {recursive:true});
       fs.copyFileSync(path.join(root, file), dest);
-      count++;
+      if (!fs.statSync(dest).size) throw Error('Empty public file: ' + file);
+      files.add(file);
     }
   }
   visit('');
   for (const file of [...publicRootFiles, 'index.html', '404.html', 'contact.html', 'join.html']) {
-    if (!fs.statSync(path.join(output, file)).size) throw Error('Empty site file: ' + file);
+    if (!files.has(file)) throw Error('Missing site file: ' + file);
   }
-  return count;
+  verifyAssets(files, file => fs.readFileSync(path.join(files.has(file) ? output : root, file), 'utf8'));
+  return files.size;
 }
 
 if (require.main === module) {
@@ -52,4 +79,4 @@ if (require.main === module) {
   console.log('Prepared', stage(root, path.join(root, 'dist')), 'static files.');
 }
 
-module.exports = {isPublic, stage};
+module.exports = {isPublic, stage, verifyAssets};
