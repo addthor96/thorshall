@@ -206,6 +206,46 @@ test('loading waits for page load and idle time and respects motion preferences'
   }
 });
 
+test('the three wave fields advance separately and the photo is uploaded only on layout changes',()=>{
+  const uploads=[], phases=new Map(), frames=[], crops=[];
+  const noop=()=>{}, make=()=>({});
+  const gl={
+    createProgram:make,createShader:make,createBuffer:make,createTexture:make,
+    getProgramParameter:()=>true,getAttribLocation:()=>0,getUniformLocation:(_,name)=>name,
+    isContextLost:()=>false,getError:()=>0,NO_ERROR:0,TEXTURE0:0,
+    texImage2D(...args){uploads.push(args.at(-1));},
+    uniform2f(name,x,y){phases.set(name,[x,y]);},
+    drawArrays(){frames.push(new Map(phases));}
+  };
+  for(const name of ['shaderSource','compileShader','attachShader','deleteShader','linkProgram','useProgram',
+    'bindBuffer','bufferData','enableVertexAttribArray','vertexAttribPointer','activeTexture','bindTexture',
+    'texParameteri','uniform1i','uniform1f','viewport'])gl[name]=noop;
+  const photo={}, root={append(canvas){this.canvas=canvas;}};
+  const document={createElement(){return {style:{},getContext(type){
+    if(type==='webgl')return gl;
+    return {canvas:this,scale:noop,beginPath:noop,lineTo:noop,closePath:noop,clip:noop,stroke:noop,
+      drawImage(image,...args){assert.equal(image,photo);crops.push(args.slice(0,4));}};
+  }}}};
+  const {waterRenderer,desktop,portrait}=vm.runInNewContext(
+    animation.replace('export function start','function start')+'\n({waterRenderer,desktop,portrait})',{document});
+  const mount=waterRenderer(), draw=mount(root,portrait,photo), canvas=root.canvas;
+  for(const t of [0,1/60,2/60])draw(t);
+  assert.equal(uploads.length,2);
+  assert.equal(frames.length,3);
+  assert.equal(frames[0].size,3);
+  for(const field of frames[0].keys()){
+    assert.notDeepEqual(frames[0].get(field),frames[1].get(field));
+    assert.notDeepEqual(frames[1].get(field),frames[2].get(field));
+  }
+  const drift=[...frames[1].values()].map(([,y])=>y);
+  assert.equal(new Set(drift).size,3);
+  assert.ok(Math.min(...drift)<0 && Math.max(...drift)>0);
+  mount(root,desktop,photo)(4);
+  assert.equal(root.canvas,canvas);
+  assert.equal(uploads.length,3);
+  assert.deepEqual(crops,[[0,740,1086,330],[0,585,1180,192]]);
+});
+
 for (const preview of [false,true]) test('fjord effects realign, pause and resume '+(preview?'with shore wash':'without changing the live shoreline'),()=>{
   const events={}, frames=new Map();
   let serial=0, view, resize, width=1440, height=648, position='64% 27%', paints=0;
@@ -222,15 +262,19 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
         play(){this.playState='running';},pause(){this.playState='paused';},cancel(){this.playState='idle';}};
       return this.motion;
     },
-    getContext(){return {canvas:this,createImageData:makePixels,getImageData:(x,y,w,h)=>makePixels(w,h),
-      createRadialGradient:()=>gradient,createLinearGradient:()=>gradient,putImageData(){paints++;},
-      drawImage(brush,x,y,w,h){
-        if (this.canvas.className!=='fjord-ripples') return;
-        assert.ok([x,y,w,h,this.globalAlpha].every(Number.isFinite));
+    getContext(type){
+      if(type!=='2d')return null;
+      return {canvas:this,createImageData:makePixels,getImageData:(x,y,w,h)=>{
+        const frame=makePixels(w,h);
+        for(let i=3;i<frame.data.length;i+=4)frame.data[i]=255;
+        return frame;
+      },
+      createRadialGradient:()=>gradient,createLinearGradient:()=>gradient,putImageData(frame){
+        if (this.canvas.className!=='fjord-ripples') {paints++;return;}
         const draws=waterDraws.get(this.canvas)||[];
-        draws.push([x,y,w,h,this.globalAlpha]);
+        draws.push(frame.data.slice());
         waterDraws.set(this.canvas,draws);
-      },clearRect(){},fillRect(){},beginPath(){},closePath(){},lineTo(){},clip(){this.canvas.clipped=true;},translate(){},scale(){}};}
+      },drawImage(){},stroke(){},clearRect(){},fillRect(){},beginPath(){},closePath(){},lineTo(){},clip(){},translate(){},scale(){}};}
   })};
   const start=vm.runInNewContext(animation.replace('export function start','function start')+'\nstart;',{
     document:doc,getComputedStyle:()=>({objectPosition:position}),performance:{now:()=>0},
@@ -268,35 +312,34 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
     assert.equal(water.width,Math.round(w*density));
     assert.equal(water.height,Math.round(h*density));
     assert.equal(water.children.length,0);
-    assert.ok(water.clipped);
     return water;
   }
   const desktop=checkWash(5,850,642,1186,700);
-  const wide=checkWater(1180,192,.72);
+  const wide=checkWater(1180,192,.44);
   assert.equal(root.children.filter(n=>n.className==='fjord-flame').length,4);
   assert.equal(root.children.filter(n=>n.className==='fjord-banner').length,2);
   assert.equal(root.children.filter(n=>n.className==='fjord-ripples').length,1);
   assert.ok(Math.abs(parseFloat(root.style.left)-(width-2023*height/777)*.64)<.001);
   step(10);step(26);
-  assert.equal(waterDraws.get(wide).length,142);
+  assert.equal(waterDraws.get(wide).length,1);
   step(44);
   const draws=waterDraws.get(wide);
-  assert.equal(draws.length,284);
-  assert.notDeepEqual(draws.slice(0,142),draws.slice(142));
+  assert.equal(draws.length,2);
+  assert.notDeepEqual(draws[0],draws[1]);
   assert.equal(paints,12);
   width=1366;resize();events.load();
-  assert.equal(checkWater(1180,192,.72),wide);
+  assert.equal(checkWater(1180,192,.44),wide);
   width=375;height=500;position='50% 50%';
   photo.naturalWidth=1086;photo.naturalHeight=1448;resize();events.load();
   assert.ok(desktop.every(wave=>wave.playState==='idle'));
   const portrait=checkWash(7,500,850,1086,955);
-  const water=checkWater(1086,330,.55);
+  const water=checkWater(1086,330,.34);
   assert.ok(Math.abs(parseFloat(root.style.left))<.001);
   assert.equal(frames.size,1);
   step(75);
   assert.equal(paints,18);
   const mobileDraws=waterDraws.get(water);
-  assert.equal(mobileDraws.length,142);
+  assert.equal(mobileDraws.length,1);
   for(const w of [320,390,430,640]){
     width=w;height=w*4/3;resize();
     step(w*2);step(w*2+8);step(w*2+34);
@@ -312,13 +355,13 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
     assert.ok(portrait.every(wave=>wave.playState==='running'));
   }
   step(5000);
-  assert.equal(mobileDraws.length,142*10);
-  assert.notDeepEqual(mobileDraws.slice(0,142),mobileDraws.slice(-142));
-  assert.equal(draws.length,284,'old canvas stays stopped after a layout switch');
+  assert.equal(mobileDraws.length,10);
+  assert.notDeepEqual(mobileDraws[0],mobileDraws.at(-1));
+  assert.equal(draws.length,2,'old canvas stays stopped after a layout switch');
   photo.naturalWidth=2023;photo.naturalHeight=777;events.load();
   assert.ok(portrait.every(wave=>wave.playState==='idle'));
   checkWash(5,850,642,1186,700);
-  const returning=checkWater(1180,192,.72);
+  const returning=checkWater(1180,192,.44);
   photo.naturalWidth=400;events.load();
   assert.equal(frames.size,0);
   assert.equal(root.hidden,true);

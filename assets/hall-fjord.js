@@ -13,8 +13,7 @@ const desktop = {
   shore:[[0,599],[760,586],[928,585],[900,615],[854,649],[960,670],[1178,693],[1134,777],[0,777]],
   // Short spans along the foot of each ledge: left x/y, right x/y.
   ledges:[[858,652,921,655],[930,667,996,671],[986,671,1058,673],
-          [1059,680,1128,684],[1122,684,1185,685]],
-  reflections:[853,1036,1123]
+          [1059,680,1128,684],[1122,684,1185,685]]
 };
 const portrait = {
   width:1086, height:1448,
@@ -28,8 +27,7 @@ const portrait = {
   water:[0,740,1086,330],
   shore:[[0,747],[345,740],[298,793],[473,826],[453,861],[650,890],[1086,941],[1086,1070],[0,1070]],
   ledges:[[503,861,601,872],[591,871,677,879],[674,881,741,886],
-          [733,889,794,895],[792,898,898,906],[883,905,962,913],[959,917,1085,932]],
-  reflections:[297,415,466,641,903]
+          [733,889,794,895],[792,898,898,906],[883,905,962,913],[959,917,1085,932]]
 };
 const { sin, cos, PI, min, max } = Math;
 const clamp = x => min(1, max(0, x));
@@ -150,56 +148,194 @@ function banner(root, photo, outline, index) {
   };
 }
 
-// Irregular broken crests catch cool skylight and warm light from the hall.
-// Cache their fine detail once, then move them up and right into the bank.
-function crest(warm) {
-  const ctx=surface(144,12);
-  const light=ctx.createLinearGradient(0,0,144,0);
-  const color=warm?'255,206,129':'174,220,248';
-  light.addColorStop(0,'rgba('+color+',0)');
-  light.addColorStop(.52,'rgba('+color+',.96)');
-  light.addColorStop(1,'rgba('+color+',0)');
-  ctx.fillStyle=light;
-  for(let x=0;x<144;x++) {
-    const y=5+1.5*sin(x*.051)+noise(x*.08,5)*1.8;
-    ctx.globalAlpha=.76+noise(x*.24,2)*.48;
-    ctx.fillRect(x,y,1,2.1);
-    ctx.globalAlpha=.29;
-    ctx.fillRect(x,y+3,1,1.5);
+// Store height and the two surface slopes of a tile of crossing waves.
+// Integer wave counts make the values AND gradients meet at the edges.
+// This texture is built just once. Nothing is read back during animation.
+function waveTexture() {
+  const size=128, data=new Uint8Array(size*size*4);
+  const modes=[[3,6],[7,-8],[-5,9],[11,7],[8,5],[-9,11],
+               [-4,13],[13,-6],[6,12],[10,10],[-12,-9],[5,-11]];
+  const s=new Float32Array(size), c=new Float32Array(size);
+  for (let j=0;j<size;j++) {
+    s[j]=sin(j*2*PI/size);
+    c[j]=cos(j*2*PI/size);
   }
-  return ctx.canvas;
+  for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
+    let height=0, sx=0, sy=0;
+    for (let k=0;k<modes.length;k++) {
+      const dx=modes[k][0], dy=modes[k][1];
+      const i=(dx*x+dy*y+17*k*k+7*k)&127;
+      height+=s[i]; sx+=dx*c[i]; sy+=dy*c[i];
+    }
+    const p=(y*size+x)*4;
+    data[p]=clamp(.5+height*.076)*255;
+    data[p+1]=clamp(.5+sx*.009)*255;
+    data[p+2]=clamp(.5+sy*.008)*255;
+    data[p+3]=255;
+  }
+  return data;
 }
-function waves(root, layout) {
-  const [x,y,w,h]=layout.water;
-  const ctx=layer(root,'ripples',x,y,w,h,layout===desktop ? .72 : .55);
-  ctx.scale(ctx.canvas.width/w,ctx.canvas.height/h);
-  ctx.translate(-x,-y);
-  ctx.beginPath();
-  layout.shore.forEach(([px,py])=>ctx.lineTo(px,py));
-  ctx.closePath();
-  ctx.clip();
-  const blue=crest(false), gold=crest(true);
-  const ripples=[];
-  for (let k=0;k<142;k++) {
-    const warm=k%4===0, n=Math.random();
-    const near=layout===portrait && !warm;
-    const px=warm ? layout.reflections[(k/4)%layout.reflections.length] + Math.random()*24-12 :
-      Math.random()*(near?660:w);
-    let py=y+Math.random()*(near ? 218 : h);
-    if(warm) py=y+(layout===portrait?64:38)+Math.random()*(h-70);
-    ripples.push({px,py,warm,offset:n,span:(warm?26:96)*(.45+Math.random()*1.25),
-      duration:2.9+Math.random()*3.7,depth:.62+(py-y)/h});
+
+// Draw only the fjord. Keep the photographed light and its gold reflections,
+// changing which part of the sky each small slope reflects. The three wave
+// trains have different directions and periods, with no global fade or reset.
+const waterFragment=`
+  precision highp float;
+  varying vec2 uv;
+  uniform sampler2D lake, waves;
+  uniform vec2 driftA, driftB, driftC;
+  uniform float depthScale;
+
+  vec3 field(vec2 p) {
+    return texture2D(waves,p).rgb * 2.0 - 1.0;
+  }
+  void main(){
+    vec4 base=texture2D(lake,uv);
+    if(base.a<0.003) { gl_FragColor=vec4(0.0); return; }
+    float depth=uv.y;
+    vec2 p=vec2(uv.x, depth*(1.42-0.42*depth)*depthScale);
+    vec3 a=field(p*vec2(0.87,0.78)+driftA);
+    vec3 b=field(p*vec2(1.42,1.41)+driftB+0.018*a.yz);
+    vec3 c=field(p*vec2(2.37,2.31)+driftC+0.014*b.zy);
+    vec3 n=0.54*a+0.73*b+0.39*c;
+    // Horizontal deflection breaks up the reflections. Vertical deflection
+    // is smaller because the surface is seen at a grazing angle.
+    vec2 bend=vec2(0.012*n.y, (0.008*n.x+0.004*n.z)/depthScale);
+    vec4 reflected=texture2D(lake,uv+bend*base.a*(0.78+0.5*depth));
+    vec3 color=mix(base.rgb,reflected.rgb,reflected.a);
+    float gold=smoothstep(0.015,0.24,color.r-color.b);
+    float glint=smoothstep(0.25,1.0,n.z+0.13*n.y);
+    vec3 sky=mix(vec3(0.22,0.34,0.42),vec3(0.54,0.32,0.11),gold);
+    color=color*(0.93+0.28*n.z)+sky*glint;
+    gl_FragColor=vec4(clamp(color,0.0,1.0)*base.a,base.a);
+  }`;
+
+// One small, antialias-free draw per display frame. Reuse the context when
+// the picture switches from portrait to landscape.
+function waterRenderer() {
+  const canvas=document.createElement('canvas');
+  const gl=canvas.getContext('webgl',{alpha:true,antialias:false,depth:false,
+    stencil:false,premultipliedAlpha:true,powerPreference:'low-power'});
+  if (!gl?.createShader) return null;
+  const program=gl.createProgram();
+  function compile(type,source) {
+    const shader=gl.createShader(type);
+    gl.shaderSource(shader,source);
+    gl.compileShader(shader);
+    gl.attachShader(program,shader);
+    gl.deleteShader(shader);
+  }
+  compile(gl.VERTEX_SHADER,`
+    attribute vec2 point;
+    varying vec2 uv;
+    void main(){
+      uv=vec2(point.x,-point.y)*0.5+0.5;
+      gl_Position=vec4(point,0.0,1.0);
+    }`);
+  compile(gl.FRAGMENT_SHADER,waterFragment);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program,gl.LINK_STATUS)) {
+    gl.deleteProgram(program);
+    return null;
+  }
+  gl.useProgram(program);
+  const vertex=gl.getAttribLocation(program,'point');
+  const uniform=name=>gl.getUniformLocation(program,name);
+  const A=uniform('driftA'), B=uniform('driftB'), C=uniform('driftC');
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(vertex);
+  gl.vertexAttribPointer(vertex,2,gl.FLOAT,false,0,0);
+  function bind(name,unit,wrap) {
+    gl.activeTexture(gl.TEXTURE0+unit);
+    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wrap);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.uniform1i(uniform(name),unit);
+  }
+  bind('waves',1,gl.REPEAT);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,128,128,0,gl.RGBA,gl.UNSIGNED_BYTE,waveTexture());
+  bind('lake',0,gl.CLAMP_TO_EDGE);
+  canvas.className='fjord-ripples fjord-surface';
+  return (root,layout,photo)=>{
+    const [x,y,w,h]=layout.water;
+    const phone=layout===portrait, scale=phone ? .62 : .8;
+    canvas.width=Math.round(w*scale);
+    canvas.height=Math.round(h*scale);
+    canvas.style.cssText='position:absolute;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
+    const source=lakeImage(photo,layout,w,h);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source.canvas);
+    gl.viewport(0,0,canvas.width,canvas.height);
+    gl.uniform1f(uniform('depthScale'),phone?1.45:1.13);
+    if (gl.isContextLost() || gl.getError()!==gl.NO_ERROR) return null;
+    root.append(canvas);
+    return time=>{
+      // Wrap sampling coordinates, never the whole animation.
+      gl.uniform2f(A,(-time*.0067)%1,(time*.0191)%1);
+      gl.uniform2f(B,(time*.0091)%1,(-time*.0301)%1);
+      gl.uniform2f(C,(-time*.0127)%1,(time*.0377)%1);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+    };
+  };
+}
+
+// The still shore and the moving reflections share the photograph's crop.
+// Feather the edge so the rock pixels never enter the moving part of the lake.
+function lakeImage(photo,layout,width,height,read=false) {
+  const [x,y,w,h]=layout.water, source=surface(width,height,read);
+  source.scale(width/w,height/h);
+  source.beginPath();
+  for (const [u,v] of layout.shore) source.lineTo(u===0?-24:u-x,v-y);
+  source.closePath();
+  source.clip();
+  source.drawImage(photo,x,y,w,h,0,0,w,h);
+  source.globalCompositeOperation='destination-out';
+  source.globalAlpha=.42;
+  for (const lineWidth of [30,19,11,6,3]) {
+    source.lineWidth=lineWidth;
+    source.stroke();
+  }
+  return source;
+}
+
+// Without WebGL sample two of the same crossing waves on a smaller canvas.
+// Bilinear sampling keeps fractional movement smooth, even on narrow screens.
+function canvasWater(root,layout,photo) {
+  const [x,y,w,h]=layout.water, phone=layout===portrait;
+  const ctx=layer(root,'ripples',x,y,w,h,phone ? .34 : .44);
+  const W=ctx.canvas.width, H=ctx.canvas.height;
+  const input=lakeImage(photo,layout,W,H,true).getImageData(0,0,W,H).data;
+  const frame=ctx.createImageData(W,H), output=frame.data, map=waveTexture();
+  for (let i=3;i<input.length;i+=4) output[i]=input[i];
+  function slope(u,v) {
+    const i=Math.floor(u), j=Math.floor(v);
+    const fx=u-i, fy=v-j, row=(j&127)*512, next=((j+1)&127)*512;
+    const a=(i&127)*4+2, b=((i+1)&127)*4+2;
+    return ((map[row+a]*(1-fx)+map[row+b]*fx)*(1-fy)+
+            (map[next+a]*(1-fx)+map[next+b]*fx)*fy)/127.5-1;
   }
   return time=>{
-    ctx.clearRect(x,y,w,h);
-    for(const d of ripples) {
-      const age=(time/d.duration+d.offset)%1;
-      const bell=sin(age*PI), width=d.span*(.5+bell*.6);
-      const cx=d.px+(age-.5)*(d.warm?17:85);
-      const cy=d.py-age*22*d.depth+1.25*sin(cx*.062+time);
-      ctx.globalAlpha=bell*bell*(d.warm ? .94 : .69)*clamp((cy-y)/19)*clamp((y+h-cy)/34);
-      ctx.drawImage(d.warm?gold:blue,cx-width*.5,cy,width,12*d.depth);
+    for (let row=0;row<H;row++) {
+      const depth=row/H, p=128*depth*(1.42-.42*depth)*(phone?1.45:1.13);
+      const va=p*.78+time*2.44, vb=p*1.41-time*3.85;
+      for (let col=0;col<W;col++) {
+        const i=(row*W+col)*4;
+        if (!output[i+3]) continue;
+        const u=128*col/W;
+        const a=slope(.87*u-.86*time,va), b=slope(1.42*u+1.17*time,vb);
+        const n=.61*a+.82*b;
+        const offset=min(W-1.01,max(0,col+W*.01*(a-b)*output[i+3]/255));
+        const ix=Math.floor(offset), j=(row*W+ix)*4;
+        const f=offset-ix, light=.93+.28*n;
+        const glint=smooth((n-.22)/.78), gold=input[i]>input[i+2]+15;
+        output[i]=(input[j]+f*(input[j+4]-input[j]))*light+glint*(gold?138:57);
+        output[i+1]=(input[j+1]+f*(input[j+5]-input[j+1]))*light+glint*86;
+        output[i+2]=(input[j+2]+f*(input[j+6]-input[j+2]))*light+glint*(gold?29:107);
+      }
     }
+    ctx.putImageData(frame,0,0);
   };
 }
 
@@ -248,7 +384,13 @@ export function start(scene,reduced) {
   root.style.cssText='position:absolute;pointer-events:none;transform-origin:0 0;opacity:0;transition:opacity .65s';
   scene.append(root);
   let current, elements=[], motions=[], visible=false, id=0, last=0, next=0, elapsed=0, averageCost=2;
-  let drawWater, waterLast=0, waterElapsed=0;
+  let renderer, drawWater, waterLast=0, waterElapsed=0;
+  function fallback() {
+    root.querySelector?.('.fjord-surface')?.remove();
+    renderer=null;
+    try { drawWater=canvasWater(root,current,photo); }
+    catch { drawWater=null; } // Leave the photograph visible if canvas is unavailable.
+  }
   function position() {
     const layout = photo.naturalWidth===desktop.width ? desktop : portrait;
     if (photo.naturalWidth!==layout.width || photo.naturalHeight!==layout.height) {
@@ -269,9 +411,13 @@ export function start(scene,reduced) {
       ...layout.fires.map((p,i)=>brazier(root,p,i)),
       ...layout.flags.map((p,i)=>banner(root,photo,p,i))
     ];
-    drawWater=waves(root,layout);
-    motions=shoreWash(root,layout);
     current=layout;
+    try {
+      if (renderer===undefined) renderer=waterRenderer();
+      drawWater=renderer?.(root,layout,photo);
+    } catch { drawWater=null; }
+    if (!drawWater) fallback();
+    motions=shoreWash(root,layout);
   }
   function update() {
     cancelAnimationFrame(id);
@@ -303,12 +449,12 @@ export function start(scene,reduced) {
       if (root.style.opacity!=='1') root.style.opacity='1';
       averageCost=.92*averageCost+.08*min(40,performance.now()-start);
     }
-    // Keep the first version's water timing separate from the fire and flag budget.
-    if (!waterLast || now-waterLast>=1000/fps-1) {
-      waterElapsed+=waterLast ? min(.09,(now-waterLast)/1000) : 0;
+    // The surface samples time on every display frame, independently of the fires.
+    if (drawWater && (renderer || !waterLast || now-waterLast>=1000/30-1)) {
+      waterElapsed+=waterLast ? min(.05,(now-waterLast)/1000) : 0;
       waterLast=now;
       try { drawWater(waterElapsed); }
-      catch { dispose(); return; }
+      catch { if (renderer) fallback(); else drawWater=null; }
     }
     id=requestAnimationFrame(tick);
   }
@@ -322,11 +468,13 @@ export function start(scene,reduced) {
     reduced.removeEventListener('change',update);
     document.removeEventListener('visibilitychange',update);
     photo.removeEventListener('load',update);
+    root.removeEventListener?.('webglcontextlost',fallback,true);
     root.remove();
   }
   reduced.addEventListener('change',update);
   document.addEventListener('visibilitychange',update);
   photo.addEventListener('load',update);
+  root.addEventListener?.('webglcontextlost',fallback,true);
   resize.observe(scene);
   view.observe(scene);
 }

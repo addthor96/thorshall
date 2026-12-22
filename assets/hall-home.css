@@ -423,6 +423,8 @@ button:focus-visible {outline:3px solid var(--gold);outline-offset:5px}
     77%  {opacity:.76}
     100% {opacity:0;transform:translate3d(13%,5%,0) skewY(9deg) scaleY(.92)}
   }
+  /* The animated water already reflects the fire. */
+  #hall-main[data-mist] .th-landscape:has(.fjord-ripples)::after {content:none}
   /* Flecks of reflected light just offshore. The hall and fires stay still. */
   #hall-main[data-mist] .th-landscape::after {
     left:calc(var(--crop-x) + (var(--glint-x) - 300) * var(--u));
