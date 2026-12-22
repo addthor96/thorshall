@@ -260,32 +260,54 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
     }
     return wash.children.map(strip=>strip.motion);
   }
-  const desktop=checkWash(5,850,642,1186,700);
+  function checkWater(w,h) {
+    const water=root.children.find(n=>n.className==='fjord-ripples');
+    assert.match(water.style.cssText,/clip-path:polygon/);
+    for (const [type,count] of [['fjord-skylight',3],['fjord-firelight',2]]) {
+      const sheets=water.children.filter(c=>c.className===type);
+      assert.equal(sheets.length,count);
+      for (const sheet of sheets) {
+        assert.ok(waterDraws.get(sheet)>0);
+        if (type==='fjord-skylight') assert.ok(sheet.width>w);
+        assert.ok(sheet.height>h);
+        const {keys,options}=sheet.motion;
+        assert.equal(options.iterations,Infinity);
+        assert.equal(keys[0].opacity,0);
+        assert.equal(keys.at(-1).opacity,0);
+        assert.ok(keys.every(k=>/^translate3d\([^)]+\)$/.test(k.transform)));
+      }
+      // The brightness of the whole field stays even as individual waves fade.
+      const steps=sheets[0].motion.keys.length-1;
+      for (let i=0;i<steps;i++) {
+        let total=0;
+        for (const {motion:{keys,options}} of sheets) {
+          const offset=Math.round(-options.delay/options.duration*steps);
+          total+=keys[(i+offset)%steps].opacity;
+        }
+        assert.ok(Math.abs(total-count/2)<1e-6);
+      }
+    }
+    return water.children.map(sheet=>sheet.motion);
+  }
+  const desktop=[...checkWash(5,850,642,1186,700),...checkWater(1180,192)];
+  const desktopDraws=new Map(waterDraws);
   assert.equal(root.children.filter(n=>n.className==='fjord-flame').length,4);
   assert.equal(root.children.filter(n=>n.className==='fjord-banner').length,2);
   assert.equal(root.children.filter(n=>n.className==='fjord-ripples').length,1);
   assert.ok(Math.abs(parseFloat(root.style.left)-(width-2023*height/777)*.64)<.001);
   step(10);step(26);step(44);
   assert.equal(paints,12);
-  assert.equal(waterDraws.size,0);
+  width=1366;resize();events.load();
+  assert.deepEqual(waterDraws,desktopDraws,'desktop water stays cached during fire frames and resizing');
   width=375;height=500;position='50% 50%';
   photo.naturalWidth=1086;photo.naturalHeight=1448;resize();events.load();
   assert.ok(desktop.every(wave=>wave.playState==='idle'));
-  const portrait=checkWash(7,500,850,1086,955);
+  const portrait=[...checkWash(7,500,850,1086,955),...checkWater(1086,400)];
   assert.ok(Math.abs(parseFloat(root.style.left))<.001);
   assert.equal(frames.size,1);
   step(75);
   assert.equal(paints,18);
   const water=root.children.find(n=>n.className==='fjord-ripples');
-  assert.match(water.style.cssText,/clip-path:polygon/);
-  assert.deepEqual(water.children.map(c=>c.className),[
-    'fjord-skylight','fjord-skylight','fjord-firelight','fjord-firelight'
-  ]);
-  assert.equal(waterDraws.size,4);
-  for(const sheet of water.children){
-    assert.equal(sheet.width,1086);
-    assert.ok(waterDraws.get(sheet)>0);
-  }
   const initialDraws=new Map(waterDraws);
   for(const w of [320,390,430,640]){
     width=w;height=w*4/3;resize();
@@ -306,9 +328,9 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
   photo.naturalWidth=2023;photo.naturalHeight=777;events.load();
   assert.ok(portrait.every(wave=>wave.playState==='idle'));
   checkWash(5,850,642,1186,700);
-  const ripples=root.children.find(n=>n.className==='fjord-ripples');
-  assert.equal(ripples.children.length,0);
+  const returning=checkWater(1180,192);
   photo.naturalWidth=400;events.load();
   assert.equal(frames.size,0);
   assert.equal(root.hidden,true);
+  assert.ok(returning.every(wave=>wave.playState==='paused'));
 });

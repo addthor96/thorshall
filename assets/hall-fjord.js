@@ -14,7 +14,7 @@ const desktop = {
   // Short spans along the foot of each ledge: left x/y, right x/y.
   ledges:[[858,652,921,655],[930,667,996,671],[986,671,1058,673],
           [1059,680,1128,684],[1122,684,1185,685]],
-  reflections:[853,1036,1123]
+  reflections:[[853,648],[1036,675],[1123,688]]
 };
 const portrait = {
   width:1086, height:1448,
@@ -150,100 +150,82 @@ function banner(root, photo, outline, index) {
   };
 }
 
-// Irregular broken crests catch cool skylight and warm light from the hall.
-// Cache their fine detail once, then move them up and right into the bank.
+// Feather both sides of each crest. At phone scale a hard, thin edge
+// flickers as it moves between pixels, especially near the far bank.
 function crest(warm) {
-  const ctx=surface(144,12);
-  const light=ctx.createLinearGradient(0,0,144,0);
-  const color=warm?'255,206,129':'174,220,248';
-  light.addColorStop(0,'rgba('+color+',0)');
-  light.addColorStop(.52,'rgba('+color+',.96)');
-  light.addColorStop(1,'rgba('+color+',0)');
-  ctx.fillStyle=light;
-  for(let x=0;x<144;x++) {
-    const y=5+1.5*sin(x*.051)+noise(x*.08,5)*1.8;
-    ctx.globalAlpha=.76+noise(x*.24,2)*.48;
-    ctx.fillRect(x,y,1,2.1);
-    ctx.globalAlpha=.29;
-    ctx.fillRect(x,y+3,1,1.5);
+  const brush=surface(144,20);
+  function taper(rgb) {
+    const gradient=brush.createLinearGradient(0,0,144,0);
+    gradient.addColorStop(0,'rgba('+rgb+',0)');
+    gradient.addColorStop(.48,'rgba('+rgb+',1)');
+    gradient.addColorStop(1,'rgba('+rgb+',0)');
+    return gradient;
   }
-  return ctx.canvas;
-}
-function waves(root) {
-  const layout=desktop;
-  const [x,y,w,h]=layout.water;
-  const ctx=layer(root,'ripples',x,y,w,h,.72);
-  ctx.scale(ctx.canvas.width/w,ctx.canvas.height/h);
-  ctx.translate(-x,-y);
-  ctx.beginPath();
-  layout.shore.forEach(([px,py])=>ctx.lineTo(px,py));
-  ctx.closePath();
-  ctx.clip();
-  const blue=crest(false), gold=crest(true);
-  const ripples=[];
-  for (let k=0;k<142;k++) {
-    const warm=k%4===0, n=Math.random();
-    const px=warm ? layout.reflections[(k/4)%layout.reflections.length] + Math.random()*24-12 : Math.random()*w;
-    let py=y+Math.random()*h;
-    if(warm) py=y+38+Math.random()*(h-70);
-    ripples.push({px,py,warm,offset:n,span:(warm?26:96)*(.45+Math.random()*1.25),
-      duration:2.9+Math.random()*3.7,depth:.62+(py-y)/h});
+  const shadow=taper('0,12,27'), light=taper(warm?'255,209,137':'159,212,242');
+  for (let u=0;u<144;u++) {
+    const v=8+noise(u*.032,11)*3.5;
+    brush.fillStyle=shadow;
+    brush.globalAlpha=.62;
+    brush.fillRect(u,v+2,1,6);
+    brush.fillStyle=light;
+    brush.globalAlpha=.14;
+    brush.fillRect(u,v-5,1,10);
+    brush.globalAlpha=.24;
+    brush.fillRect(u,v-3,1,6);
+    brush.globalAlpha=.66+noise(u*.08,3)*.56;
+    brush.fillRect(u,v-1.8,1,3.6);
   }
-  return time=>{
-    ctx.clearRect(x,y,w,h);
-    for(const d of ripples) {
-      const age=(time/d.duration+d.offset)%1;
-      const bell=sin(age*PI), width=d.span*(.5+bell*.6);
-      const cx=d.px+(age-.5)*(d.warm?17:85);
-      const cy=d.py-age*22*d.depth+1.25*sin(cx*.062+time);
-      ctx.globalAlpha=bell*bell*(d.warm ? .94 : .69)*clamp((cy-y)/19)*clamp((y+h-cy)/34);
-      ctx.drawImage(d.warm?gold:blue,cx-width*.5,cy,width,12*d.depth);
-    }
-  };
+  return brush.canvas;
 }
 
-// On phones, paint the surface only once. Two overlapping wave fields for
-// each light source let the compositor move the water between fire frames.
-function portraitWaves(root) {
-  const [x,y,w,h]=portrait.water;
+// Crossfade overlapping sheets at constant speed, resetting each at zero
+// opacity. The evenly spaced phases keep the total light level steady.
+function drift(canvas,warm,phase,count) {
+  const duration=warm?4700:6100;
+  const dx=warm?14:[54,76,65][phase], dy=warm?16:[17,23,26][phase];
+  const keys=Array.from({length:25},(_,i)=>{
+    const t=i/24;
+    return {opacity:i===24?0:sin(t*PI)**2,
+      transform:'translate3d('+((t-.5)*dx)+'px,'+((.5-t)*dy)+'px,0)'};
+  });
+  return canvas.animate(keys,{duration,delay:-duration*phase/count,iterations:Infinity});
+}
+
+function waterLayers(root,layout) {
   const water=document.createElement('div');
+  if (typeof water.animate!=='function') return [];
+  const [x,y,w,h]=layout.water, phone=layout===portrait;
   water.className='fjord-ripples';
-  const shore=portrait.shore.map(([u,v])=>(u-x)+'px '+(v-y)+'px').join(',');
+  const shore=layout.shore.map(([u,v])=>(u-x)+'px '+(v-y)+'px').join(',');
   water.style.cssText='position:absolute;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px;clip-path:polygon('+shore+')';
   root.append(water);
+  const motions=[];
   for (const warm of [false,true]) {
-    const brush=surface(144,16);
-    const light=brush.createLinearGradient(0,0,144,0);
-    const rgb=warm?'255,207,132':'148,202,232';
-    light.addColorStop(0,'rgba('+rgb+',0)');
-    light.addColorStop(.48,'rgba('+rgb+',1)');
-    light.addColorStop(1,'rgba('+rgb+',0)');
-    // Give each crest a soft edge and a shadow on its forward slope.
-    for (let u=0;u<144;u++) {
-      const v=5+noise(u*.032,11)*3;
-      brush.fillStyle='rgba(0,12,27,.6)';
-      brush.fillRect(u,v+3,1,5);
-      brush.fillStyle=light;
-      brush.globalAlpha=.22;
-      brush.fillRect(u,v-2,1,6);
-      brush.globalAlpha=.7+noise(u*.10,3)*.44;
-      brush.fillRect(u,v,1,2.4);
-      brush.globalAlpha=1;
-    }
-    for (let phase=0;phase<2;phase++) {
-      const ctx=layer(water,warm?'firelight':'skylight',0,0,w,h);
-      for (let i=0;i<(warm?100:230);i++) {
-        const [anchor,start]=portrait.reflections[i%portrait.reflections.length];
-        const u=warm ? anchor+(Math.random()-.5)*29 : Math.random()*(w+100)-50;
-        const bank=warm ? start-y : max(6,(u-236)*.245);
+    const brush=crest(warm), phases=warm?2:3;
+    // Keep a margin for travel under the fixed shoreline mask. Only the
+    // small area below the fires needs an additional pair of canvases.
+    const left=warm?layout.reflections[0][0]-72:-42;
+    const right=warm?layout.reflections[layout.reflections.length-1][0]+72:w+42;
+    const amount=warm?(phone?100:38):(phone?160:85);
+    for (let phase=0;phase<phases;phase++) {
+      const ctx=layer(water,warm?'firelight':'skylight',left,-16,right-left,h+32);
+      for (let i=0;i<amount;i++) {
+        const [anchor,start]=layout.reflections[i%layout.reflections.length];
+        const u=warm?anchor+(Math.random()-.5)*29:(i+Math.random())/amount*(w+160)-80;
+        const bank=warm?start-y:phone?max(6,(u-236)*.245):max(6,(u-830)*.31);
         const v=bank+Math.random()*(h-bank);
-        const depth=.6+v/h;
-        const span=(warm?32:104)*depth*(.5+Math.random());
-        ctx.globalAlpha=(warm ? .72 : .29)*smooth((v-bank)/26)*smooth((h-v)/100);
-        ctx.drawImage(brush.canvas,u-span/2,v-6,span,16*depth);
+        const depth=.8+.7*v/h;
+        const span=(warm?32:100)*depth*(.5+Math.random());
+        const height=(phone?22:14)*depth;
+        // On phones the giveaway total covers the center of the water.
+        const sky=phone ? .39+.14*smooth((340-u)/155) : .39;
+        ctx.globalAlpha=(warm ? .73 : sky)*smooth((v-bank)/28)*smooth((h-v)/(phone?94:38));
+        ctx.drawImage(brush,u-left-span/2,v+16-height*.4,span,height);
       }
+      motions.push(drift(ctx.canvas,warm,phase,phases));
     }
   }
+  return motions;
 }
 
 // A small swell runs diagonally into each rock, breaks, then drains back.
@@ -290,7 +272,7 @@ export function start(scene,reduced) {
   root.className='fjord-motion';
   root.style.cssText='position:absolute;pointer-events:none;transform-origin:0 0;opacity:0;transition:opacity .65s';
   scene.append(root);
-  let current, elements=[], foam=[], visible=false, id=0, last=0, elapsed=0, averageCost=2;
+  let current, elements=[], motions=[], visible=false, id=0, last=0, elapsed=0, averageCost=2;
   function position() {
     const layout = photo.naturalWidth===desktop.width ? desktop : portrait;
     if (photo.naturalWidth!==layout.width || photo.naturalHeight!==layout.height) {
@@ -305,15 +287,13 @@ export function start(scene,reduced) {
     root.style.transform='scale('+scale+')';
     root.hidden=false;
     if (layout===current) return;
-    for (const wave of foam) wave.cancel();
+    for (const wave of motions) wave.cancel();
     root.replaceChildren();
     elements=[
       ...layout.fires.map((p,i)=>brazier(root,p,i)),
       ...layout.flags.map((p,i)=>banner(root,photo,p,i))
     ];
-    if (layout===portrait) portraitWaves(root);
-    else elements.push(waves(root));
-    foam=shoreWash(root,layout);
+    motions=[...waterLayers(root,layout),...shoreWash(root,layout)];
     current=layout;
   }
   function update() {
@@ -323,14 +303,14 @@ export function start(scene,reduced) {
     if (!root.hidden) {
       try { position(); } catch { dispose(); return; }
     }
-    for (const wave of foam) {
+    for (const wave of motions) {
       if (root.hidden) wave.pause();
       else if (wave.playState==='paused') wave.play();
     }
     if (!root.hidden) id=requestAnimationFrame(tick);
   }
   function tick(now) {
-    // Cap redraws at 30 Hz. Back off to 20 or 15 on slower devices.
+    // Limit fire and flag redraws independently of the water animation.
     const fps=averageCost>10 ? 15 : averageCost>5 ? 20 : 30;
     if (!last || now-last>=1000/fps-1) {
       const start=performance.now();
@@ -348,7 +328,7 @@ export function start(scene,reduced) {
   const view=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;update();});
   function dispose() {
     cancelAnimationFrame(id);
-    for (const wave of foam) wave.cancel();
+    for (const wave of motions) wave.cancel();
     view.disconnect();
     resize.disconnect();
     reduced.removeEventListener('change',update);

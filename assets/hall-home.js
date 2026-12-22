@@ -115,7 +115,7 @@
   if (!scene || !reduced || !window.IntersectionObserver || !window.ResizeObserver) return;
   const enhance = () => {
     if (document.hidden || reduced.matches) return idle();
-    import('/assets/hall-fjord.js?v=20261222-swash')
+    import('/assets/hall-fjord.js?v=20261222-flow')
       .then(module => reduced.matches ? idle() : module.start(scene, reduced))
       .catch(() => {}); // The still image and CSS mist remain in place.
   };
