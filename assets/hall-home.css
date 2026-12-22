@@ -347,6 +347,26 @@ button:focus-visible {outline:3px solid var(--gold);outline-offset:5px}
   .th-scene::before{background:linear-gradient(180deg,#050c1770 7%,transparent 25%,transparent 42%,#06101e55 52%,#040a18ac 69%,#060d16 98%),radial-gradient(ellipse 38% 18% at 50% 64%,#060c16ac,transparent)}
   .th-scene .th-inner{min-height:clamp(330px,calc(53vw + 159px),500px)}
 }
+/* The two phases crossfade while moving shoreward at constant speed.
+   Compress the distance between crests as they approach the far bank. */
+@media (max-width:640px) and (prefers-reduced-motion:no-preference) {
+  #hall-main[data-mist] .th-landscape:has(> .fjord-motion:not([hidden]) .fjord-firelight)::after{content:none}
+  .fjord-ripples > canvas{
+    --travel:23px;--period:6.8s;
+    transform-origin:50% 0%;
+    animation:fjord-drift var(--period) linear infinite,fjord-fade var(--period) ease-in-out infinite;
+  }
+  .fjord-ripples > .fjord-firelight{--travel:5px;--period:4.8s}
+  .fjord-ripples > canvas:nth-child(even){animation-delay:calc(var(--period) * -.5)}
+  @keyframes fjord-drift{
+    from{transform:translate3d(calc(-1 * var(--travel)),4px,0) scaleY(1.04)}
+    to{transform:translate3d(var(--travel),-4px,0) scaleY(.96)}
+  }
+  @keyframes fjord-fade{
+    0%,100%{opacity:0}
+    50%{opacity:1}
+  }
+}
 .launch-strip{display:grid;grid-template-columns:1fr 1fr;width:min(960px,94%);padding:clamp(14px,2.5vw,34px) 0;position:relative}
 .launch-strip::after{content:"";position:absolute;inset:16% auto 16% 50%;width:1px;background:linear-gradient(transparent,#d7b77980,transparent)}
 .launch-strip :is(section,a){display:flex;align-items:center;justify-content:center;gap:clamp(8px,1.25vw,20px);color:#fff0d0;text-decoration:none}

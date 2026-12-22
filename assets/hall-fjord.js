@@ -22,9 +22,9 @@ const portrait = {
     [[505,984,1029],[565,982,1029],[605,975,1025],[625,970,1013],
      [645,965,1004],[675,981,988]]
   ],
-  water:[0,740,1086,330],
-  shore:[[0,747],[345,740],[298,793],[473,826],[453,861],[650,890],[1086,941],[1086,1070],[0,1070]],
-  reflections:[297,415,466,641,903]
+  water:[0,740,1086,400],
+  shore:[[0,747],[345,740],[298,793],[473,826],[453,861],[650,890],[1086,941],[1086,1140],[0,1140]],
+  reflections:[[297,770],[415,820],[466,844],[641,897],[903,935]]
 };
 const { sin, cos, PI, min, max } = Math;
 const clamp = x => min(1, max(0, x));
@@ -164,9 +164,10 @@ function crest(warm) {
   }
   return ctx.canvas;
 }
-function waves(root, layout) {
+function waves(root) {
+  const layout=desktop;
   const [x,y,w,h]=layout.water;
-  const ctx=layer(root,'ripples',x,y,w,h,layout===desktop ? .72 : .55);
+  const ctx=layer(root,'ripples',x,y,w,h,.72);
   ctx.scale(ctx.canvas.width/w,ctx.canvas.height/h);
   ctx.translate(-x,-y);
   ctx.beginPath();
@@ -177,11 +178,9 @@ function waves(root, layout) {
   const ripples=[];
   for (let k=0;k<142;k++) {
     const warm=k%4===0, n=Math.random();
-    const near=layout===portrait && !warm;
-    const px=warm ? layout.reflections[(k/4)%layout.reflections.length] + Math.random()*24-12 :
-      Math.random()*(near?660:w);
-    let py=y+Math.random()*(near ? 218 : h);
-    if(warm) py=y+(layout===portrait?64:38)+Math.random()*(h-70);
+    const px=warm ? layout.reflections[(k/4)%layout.reflections.length] + Math.random()*24-12 : Math.random()*w;
+    let py=y+Math.random()*h;
+    if(warm) py=y+38+Math.random()*(h-70);
     ripples.push({px,py,warm,offset:n,span:(warm?26:96)*(.45+Math.random()*1.25),
       duration:2.9+Math.random()*3.7,depth:.62+(py-y)/h});
   }
@@ -196,6 +195,50 @@ function waves(root, layout) {
       ctx.drawImage(d.warm?gold:blue,cx-width*.5,cy,width,12*d.depth);
     }
   };
+}
+
+// On phones, paint the surface only once. Two overlapping wave fields for
+// each light source let the compositor move the water between fire frames.
+function portraitWaves(root) {
+  const [x,y,w,h]=portrait.water;
+  const water=document.createElement('div');
+  water.className='fjord-ripples';
+  const shore=portrait.shore.map(([u,v])=>(u-x)+'px '+(v-y)+'px').join(',');
+  water.style.cssText='position:absolute;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px;clip-path:polygon('+shore+')';
+  root.append(water);
+  for (const warm of [false,true]) {
+    const brush=surface(144,16);
+    const light=brush.createLinearGradient(0,0,144,0);
+    const rgb=warm?'255,207,132':'148,202,232';
+    light.addColorStop(0,'rgba('+rgb+',0)');
+    light.addColorStop(.48,'rgba('+rgb+',1)');
+    light.addColorStop(1,'rgba('+rgb+',0)');
+    // Give each crest a soft edge and a shadow on its forward slope.
+    for (let u=0;u<144;u++) {
+      const v=5+noise(u*.032,11)*3;
+      brush.fillStyle='rgba(0,12,27,.6)';
+      brush.fillRect(u,v+3,1,5);
+      brush.fillStyle=light;
+      brush.globalAlpha=.22;
+      brush.fillRect(u,v-2,1,6);
+      brush.globalAlpha=.7+noise(u*.10,3)*.44;
+      brush.fillRect(u,v,1,2.4);
+      brush.globalAlpha=1;
+    }
+    for (let phase=0;phase<2;phase++) {
+      const ctx=layer(water,warm?'firelight':'skylight',0,0,w,h);
+      for (let i=0;i<(warm?100:230);i++) {
+        const [anchor,start]=portrait.reflections[i%portrait.reflections.length];
+        const u=warm ? anchor+(Math.random()-.5)*29 : Math.random()*(w+100)-50;
+        const bank=warm ? start-y : max(6,(u-236)*.245);
+        const v=bank+Math.random()*(h-bank);
+        const depth=.6+v/h;
+        const span=(warm?32:104)*depth*(.5+Math.random());
+        ctx.globalAlpha=(warm ? .72 : .29)*smooth((v-bank)/26)*smooth((h-v)/100);
+        ctx.drawImage(brush.canvas,u-span/2,v-6,span,16*depth);
+      }
+    }
+  }
 }
 
 export function start(scene,reduced) {
@@ -223,9 +266,10 @@ export function start(scene,reduced) {
     root.replaceChildren();
     elements=[
       ...layout.fires.map((p,i)=>brazier(root,p,i)),
-      ...layout.flags.map((p,i)=>banner(root,photo,p,i)),
-      waves(root,layout)
+      ...layout.flags.map((p,i)=>banner(root,photo,p,i))
     ];
+    if (layout===portrait) portraitWaves(root);
+    else elements.push(waves(root));
     current=layout;
   }
   function update() {

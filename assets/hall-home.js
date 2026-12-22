@@ -70,7 +70,7 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const enhance = () => {
     if (document.hidden || reduced.matches) return idle();
-    import('/assets/hall-fjord.js?v=20261222-breeze')
+    import('/assets/hall-fjord.js?v=20261222-tide')
       .then(module => reduced.matches ? idle() : module.start(scene, reduced))
       .catch(() => {}); // The still image and CSS mist remain in place.
   };

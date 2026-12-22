@@ -79,6 +79,7 @@ test('loading waits for page load and idle time and respects motion preferences'
 test('the seven local effects realign on portrait switch, pause offscreen and resume once',()=>{
   const events={}, frames=new Map();
   let serial=0, view, resize, width=1440, height=648, position='64% 27%', paints=0;
+  const waterDraws=new Map();
   const target={addEventListener(key,fn){events[key]=fn;},removeEventListener(key){delete events[key];}};
   const photo={...target,naturalWidth:2023,naturalHeight:777,getBoundingClientRect:()=>({width,height})};
   const scene={querySelector:s=>s==='picture img'?photo:scene.root,append:child=>{scene.root=child;}};
@@ -88,7 +89,10 @@ test('the seven local effects realign on portrait switch, pause offscreen and re
     style:{},children:[],append(child){this.children.push(child);},replaceChildren(){this.children=[];},
     getContext(){return {canvas:this,createImageData:makePixels,getImageData:(x,y,w,h)=>makePixels(w,h),
       createRadialGradient:()=>gradient,createLinearGradient:()=>gradient,putImageData(){paints++;},
-      drawImage(){},clearRect(){},fillRect(){},beginPath(){},closePath(){},lineTo(){},clip(){},translate(){},scale(){}};}
+      drawImage(){
+        if (['fjord-skylight','fjord-firelight'].includes(this.canvas.className))
+          waterDraws.set(this.canvas,(waterDraws.get(this.canvas)||0)+1);
+      },clearRect(){},fillRect(){},beginPath(){},closePath(){},lineTo(){},clip(){},translate(){},scale(){}};}
   })};
   const start=vm.runInNewContext(animation.replace('export function start','function start')+'\nstart;',{
     document:doc,getComputedStyle:()=>({objectPosition:position}),performance:{now:()=>0},
@@ -109,6 +113,7 @@ test('the seven local effects realign on portrait switch, pause offscreen and re
   assert.ok(Math.abs(parseFloat(root.style.left)-(width-2023*height/777)*.64)<.001);
   step(10);step(26);step(44);
   assert.equal(paints,12);
+  assert.equal(waterDraws.size,0);
   width=375;height=500;position='50% 50%';
   photo.naturalWidth=1086;photo.naturalHeight=1448;resize();events.load();
   assert.equal(root.children.length,7);
@@ -116,11 +121,35 @@ test('the seven local effects realign on portrait switch, pause offscreen and re
   assert.equal(frames.size,1);
   step(75);
   assert.equal(paints,18);
+  const water=root.children.find(n=>n.className==='fjord-ripples');
+  assert.match(water.style.cssText,/clip-path:polygon/);
+  assert.deepEqual(water.children.map(c=>c.className),[
+    'fjord-skylight','fjord-skylight','fjord-firelight','fjord-firelight'
+  ]);
+  assert.equal(waterDraws.size,4);
+  for(const sheet of water.children){
+    assert.equal(sheet.width,1086);
+    assert.ok(waterDraws.get(sheet)>0);
+  }
+  const initialDraws=new Map(waterDraws);
+  for(const w of [320,390,430,640]){
+    width=w;height=w*4/3;resize();
+    step(w*2);step(w*2+8);step(w*2+34);
+    assert.equal(root.children.at(-1),water);
+    assert.equal(frames.size,1);
+  }
+  assert.ok(paints>18);
   for(const change of [value=>{doc.hidden=value;events.visibilitychange();},
     value=>{reduced.matches=value;events.change();},value=>view([{isIntersecting:!value}])]){
     change(true);assert.equal(frames.size,0);assert.equal(root.hidden,true);
     change(false);assert.equal(frames.size,1);assert.equal(root.hidden,false);
   }
+  step(5000);
+  assert.deepEqual(waterDraws,initialDraws,'mobile water must not repaint with the fire loop');
+  photo.naturalWidth=2023;photo.naturalHeight=777;events.load();
+  assert.equal(root.children.length,7);
+  assert.equal(root.children.at(-1).className,'fjord-ripples');
+  assert.equal(root.children.at(-1).children.length,0);
   photo.naturalWidth=400;events.load();
   assert.equal(frames.size,0);
   assert.equal(root.hidden,true);
