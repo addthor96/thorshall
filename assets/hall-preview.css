@@ -1,6 +1,8 @@
 /* Opt-in art direction. Keep the original backgrounds on all ordinary links. */
 html[data-hall-preview="1"] .hunt-gallery-page {
   isolation:isolate;
+  --archive-height:clamp(150px,15vw,245px);
+  --archive-middle:calc(85px + var(--archive-height) / 2);
   background:#09131d;
 }
 html[data-hall-preview="1"] .hunt-gallery-page::before {
@@ -12,9 +14,39 @@ html[data-hall-preview="1"] .hunt-gallery-page::before {
   inset:-4px;
   opacity:1;
   background:
-    linear-gradient(180deg,#06122570 0%,#07152776 28%,#07142498 65%,#07101cdb),
-    url("/img/hall-journey.jpg") 50% 48% / cover no-repeat;
+    linear-gradient(180deg,#07132157 0,#0715235c var(--archive-middle),#09131d calc(var(--archive-middle) + max(141px,20vw))),
+    url("/img/hall-journey.jpg") 10% calc(var(--archive-middle) - max(178px,30vw)) / max(100%,595px) auto no-repeat;
   filter:blur(1.4px);
+}
+html[data-hall-preview="1"] .hunt-gallery-page .viewer-shell {padding-top:0}
+html[data-hall-preview="1"] #hunt-view > h1.sr-only {
+  position:relative;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:clamp(14px,2.4vw,35px);
+  width:100%;
+  height:var(--archive-height);
+  margin:0;
+  clip:auto;
+  font:500 clamp(37px,4.5vw,76px)/1.1 Georgia,"Times New Roman",serif;
+  letter-spacing:-.045em;
+  text-shadow:0 2px 7px #020912,0 0 28px #061325;
+  color:#ffe3a6;
+}
+html[data-hall-preview="1"] #hunt-view > h1.sr-only::before,
+html[data-hall-preview="1"] #hunt-view > h1.sr-only::after {
+  content:"";
+  width:clamp(30px,9vw,150px);
+  height:10px;
+  background:linear-gradient(90deg,transparent,#eac47e) 0 center / calc(100% - 5px) 1px no-repeat,
+    linear-gradient(45deg,#b17b37,#ffe7a6) right center / 10px 10px no-repeat;
+  clip-path:polygon(0 45%,calc(100% - 10px) 45%,calc(100% - 5px) 0,100% 50%,calc(100% - 5px) 100%,calc(100% - 10px) 55%,0 55%);
+}
+html[data-hall-preview="1"] #hunt-view > h1.sr-only::after {transform:scaleX(-1)}
+@media(max-width:720px) {
+  html[data-hall-preview="1"] .hunt-gallery-page {--archive-middle:calc(101px + var(--archive-height) / 2)}
+  html[data-hall-preview="1"] #hunt-view > h1.sr-only {padding-bottom:46px}
 }
 html[data-hall-preview="1"] #hall-ranking {
   background:#080f17;
@@ -39,6 +71,5 @@ html[data-hall-preview="1"] #hall-ranking .board-launch {
   text-shadow:0 3px 18px #03070c;
 }
 @media(max-aspect-ratio: 1/1) {
-  html[data-hall-preview="1"] .hunt-gallery-page::before {background-position:22% center}
   html[data-hall-preview="1"] #hall-ranking::before {background-position:81% center;filter:blur(1.8px)}
 }
