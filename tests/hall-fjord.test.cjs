@@ -273,16 +273,33 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
       assert.ok(waterDraws.get(patch)>0);
       assert.ok(patch.width<=256 && patch.height<h,'each ripple is local');
       assert.equal(options.iterations,Infinity);
-      assert.ok(options.duration>=9000);
+      assert.ok(options.duration>=5500 && options.duration<=8000);
       assert.ok(options.delay<=0 && options.delay>=-options.duration);
       assert.deepEqual(keys[0],keys.at(-1),'each ripple returns to the same position and light level');
-      for (const frame of keys) {
+      const phone=w===1086, screenScale=phone?375/w:.75;
+      const samples=keys.map(frame=>{
         assert.ok(frame.opacity>0 && frame.opacity<1);
         const parts=frame.transform.match(/^translate3d\(([^,]+)px,([^,]+)px,0\) scaleX\(([^)]+)\)$/);
         assert.ok(parts);
         const [,dx,dy,scale]=parts.map(Number);
-        assert.ok(Math.abs(dx)<=2.5 && Math.abs(dy)<=1.8);
-        assert.ok(Math.abs(dx)+Math.abs(scale-1)*patch.width/2<6,'no travelling water texture');
+        const edge=Math.abs(dx)+Math.abs(scale-1)*patch.width/2;
+        assert.ok(edge*screenScale<9,'crests stay near their anchor');
+        return [dx*screenScale,dy*screenScale];
+      });
+      const travel=axis=>{
+        const points=samples.map(point=>point[axis]);
+        return Math.max(...points)-Math.min(...points);
+      };
+      assert.ok(travel(1)>2.5 && travel(1)<4.5,'crests lift visibly at normal zoom');
+      if (patch.className==='fjord-skylight') {
+        assert.ok(travel(0)>5 && travel(0)<8,'short, visible ripples in open water');
+      } else {
+        assert.ok(travel(0)<3,'reflections stay beneath the lights');
+      }
+      const stepSeconds=options.duration/1000/(samples.length-1);
+      for (let i=1;i<samples.length;i++) {
+        const [x,y]=samples[i], [prevX,prevY]=samples[i-1];
+        assert.ok(Math.hypot(x-prevX,y-prevY)/stepSeconds<4.5,'no sudden or rapid drift');
       }
     }
     return water.children.map(sheet=>sheet.motion);

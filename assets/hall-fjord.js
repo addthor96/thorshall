@@ -150,40 +150,50 @@ function banner(root, photo, outline, index) {
   };
 }
 
-// The original broken highlights, painted once in small, local groups.
+// A tapered crest with a pale shoulder and a shaded underside. A single
+// hairline disappears when the portrait image shrinks to phone width.
 function crest(warm) {
-  const ctx=surface(144,12);
-  const light=ctx.createLinearGradient(0,0,144,0);
-  const color=warm?'255,206,129':'174,220,248';
-  light.addColorStop(0,'rgba('+color+',0)');
-  light.addColorStop(.52,'rgba('+color+',.96)');
-  light.addColorStop(1,'rgba('+color+',0)');
-  ctx.fillStyle=light;
-  for(let x=0;x<144;x++) {
-    const y=5+1.5*sin(x*.051)+noise(x*.08,5)*1.8;
-    ctx.globalAlpha=.76+noise(x*.24,2)*.48;
-    ctx.fillRect(x,y,1,2.1);
-    ctx.globalAlpha=.29;
-    ctx.fillRect(x,y+3,1,1.5);
+  const brush=surface(144,20);
+  function taper(rgb) {
+    const light=brush.createLinearGradient(0,0,144,0);
+    for (const [at,alpha] of [[0,0],[.29,.68],[.52,1],[.72,.65],[1,0]]) {
+      light.addColorStop(at,'rgba('+rgb+','+alpha+')');
+    }
+    return light;
   }
-  return ctx.canvas;
+  const light=taper(warm?'255,206,129':'174,220,248');
+  const shade=taper('0,10,22');
+  for (let u=0;u<144;u++) {
+    const v=8+1.25*sin(u*.051)+noise(u*.055,5)*2;
+    brush.fillStyle=shade;
+    brush.globalAlpha=.7;
+    brush.fillRect(u,v+2,1,5);
+    brush.fillStyle=light;
+    brush.globalAlpha=.17;
+    brush.fillRect(u,v-4,1,8);
+    brush.globalAlpha=.65+noise(u*.085,2)*.65;
+    brush.fillRect(u,v-2,1,4);
+  }
+  return brush.canvas;
 }
 
-// Each group lifts and settles around its own anchor. No scrolling texture.
-// All distances are in the original photo's pixels, before scaling to a phone.
-function rippleMotion(canvas,warm) {
-  const duration=9000+Math.random()*5500;
-  const keys=Array.from({length:17},(_,i)=>{
-    const phase=2*PI*(i%16)/16;
-    const lift=cos(phase);
-    const dx=(warm ? .9 : 2.5)*sin(phase);
-    const dy=(warm ? 1.8 : 1.4)*lift;
+// The photograph is scaled to roughly a third of its width on a phone.
+// Compensate in image coordinates so the crests still travel a few visible
+// pixels. Local waves rise and settle without scrolling or resetting a sheet.
+function rippleMotion(canvas,phone,warm,phase) {
+  const width=phone?9:4.5, height=phone?4.6:2.4;
+  const duration=5600+Math.random()*1900;
+  const keys=Array.from({length:33},(_,i)=>{
+    const angle=2*PI*(i%32)/32;
+    const swell=sin(angle);
+    const dx=width*(warm ? .36 : 1)*swell;
+    const dy=height*cos(angle+.38);
     return {
-      transform:'translate3d('+dx+'px,'+dy+'px,0) scaleX('+(1-.025*lift)+')',
-      opacity:.51-.35*lift
+      transform:'translate3d('+dx+'px,'+dy+'px,0) scaleX('+(1+.052*swell)+')',
+      opacity:.57-.37*cos(angle)
     };
   });
-  return canvas.animate(keys,{duration,delay:-Math.random()*duration,iterations:Infinity,easing:'linear'});
+  return canvas.animate(keys,{duration,delay:-phase*duration,iterations:Infinity,easing:'linear'});
 }
 
 function waterLayers(root,layout) {
@@ -196,8 +206,8 @@ function waterLayers(root,layout) {
   root.append(water);
   const blue=crest(false), gold=crest(true), motions=[];
 
-  // Keep the original phone crop, with the cool glints in the open water
-  // on the left and short warm reflections just below the lights.
+  // Overlap independently timed crests across the open water. The dark
+  // areas behind the giveaway amount and along the bank stay quiet.
   const cols=phone?4:7, rows=4;
   const cellWidth=(phone?660:w)/cols, cellHeight=(phone?218:h)/rows;
   for (let row=0;row<rows;row++) {
@@ -205,27 +215,34 @@ function waterLayers(root,layout) {
       const cx=(col+.5)*cellWidth, cy=(row+.5)*cellHeight;
       if (phone && cx>345 && cy<(cx-345)*.28+42) continue;
       if (!phone && cx>854 && cy<64) continue;
-      const ctx=layer(water,'skylight',cx-128,cy-40,256,80);
-      for (let i=0;i<(phone?9:5);i++) {
-        const u=128+(Math.random()-.5)*112, v=40+(Math.random()-.5)*cellHeight;
-        const depth=.62+(cy+v-40)/h;
-        const width=38+Math.random()*96;
-        ctx.globalAlpha=.46+.24*Math.random();
-        ctx.drawImage(blue,u-width/2,v-6*depth,width,12*depth);
+      const open=phone && col<2;
+      const count=open?2:1, phase=Math.random();
+      for (let group=0;group<count;group++) {
+        const ctx=layer(water,'skylight',cx-128,cy-40,256,80);
+        const strokes=open?4:5;
+        for (let i=0;i<strokes;i++) {
+          const u=128+(Math.random()-.5)*130;
+          const v=40+((i+Math.random())/strokes-.5)*cellHeight;
+          const depth=.85+.45*(cy+v-40)/h;
+          const width=46+Math.random()*76;
+          const height=(phone?22:14)*depth;
+          ctx.globalAlpha=(open ? .68 : .44)+.21*Math.random();
+          ctx.drawImage(blue,u-width/2,v-height*.4,width,height);
+        }
+        motions.push(rippleMotion(ctx.canvas,phone,false,(phase+group/count)%1));
       }
-      motions.push(rippleMotion(ctx.canvas,false));
     }
   }
   for (const [anchor,start] of layout.reflections) {
-    const top=start-y, count=phone?9:7;
+    const top=start-y, count=phone?10:7;
     const ctx=layer(water,'firelight',anchor-36,top,72,h-top);
     for (let i=0;i<count;i++) {
       const u=36+Math.random()*24-12, v=(i+Math.random())/count*(h-top);
-      const width=14+Math.random()*28;
-      ctx.globalAlpha=.68+.25*Math.random();
-      ctx.drawImage(gold,u-width/2,v-6,width,14);
+      const width=14+Math.random()*28, height=phone?21:15;
+      ctx.globalAlpha=.72+.25*Math.random();
+      ctx.drawImage(gold,u-width/2,v-height*.4,width,height);
     }
-    motions.push(rippleMotion(ctx.canvas,true));
+    motions.push(rippleMotion(ctx.canvas,phone,true,Math.random()));
   }
   return motions;
 }
