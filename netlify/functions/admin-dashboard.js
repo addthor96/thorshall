@@ -24,6 +24,19 @@ exports.handler = async function (event) {
     const returnTo = event.queryStringParameters?.view === "hunts" ? "/admin?view=hunts" : "/admin";
     return { statusCode: 303, headers: { ...headers, Location: "/.netlify/functions/stats-session?return=" + encodeURIComponent(returnTo) }, body: "" };
   }
+  if (event.queryStringParameters?.view === 'channel-check') {
+    const reply = (statusCode, body) => ({statusCode, headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    try {
+      const client_id = process.env.TWITCH_CLIENT_ID;
+      const grant = await fetch('https://id.twitch.tv/oauth2/token',{method:'POST',redirect:'error',signal:AbortSignal.timeout(4500),body:new URLSearchParams({client_id,client_secret:process.env.TWITCH_CLIENT_SECRET,grant_type:'client_credentials'})});
+      if(!grant.ok)return reply(503,{verified:false});
+      const token=(await grant.json()).access_token;
+      const result=await fetch('https://api.twitch.tv/helix/users?login=4ddthor',{redirect:'error',signal:AbortSignal.timeout(4500),headers:{'Client-Id':client_id,Authorization:'Bearer '+token}});
+      const {data}=await result.json();
+      if(result.ok && data?.length===1 && data[0].login==='4ddthor' && /^[1-9]\d{0,19}$/.test(data[0].id))return reply(200,{login:data[0].login,id:data[0].id});
+    } catch {}
+    return reply(503,{verified:false});
+  }
   if (event.queryStringParameters?.view === "hunts") {
     return require("./bonus-hunts-admin").handler(event);
   }
