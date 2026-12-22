@@ -187,7 +187,7 @@ function createHandler(storeFactory = openStore, { now = () => new Date(), conne
     const owner = isOwner(event);
     const mutation = method === "PUT" || method === "POST";
     if (!["GET", "PUT", "POST"].includes(method)) return json(405, { ok: false, error: "Method not allowed." });
-    if ((mutation || mode === "admin") && !owner) return json(401, { ok: false, error: "Owner sign-in required.", login: "/.netlify/functions/stats-session?return=/admin" });
+    if ((mutation || mode === "admin") && !owner) return json(401, { ok: false, error: "Owner sign-in required.", login: "/" });
     if (mutation && !validWrite(event)) return json(403, { ok: false, error: "This request must come from the hunt manager." });
     if (!mutation && !["admin", "viewer", "overlay"].includes(mode)) return json(400, { ok: false, error: "Unknown view." });
     try {

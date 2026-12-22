@@ -49,7 +49,7 @@ test("admin sign-in at every standard login returns to the requested page with s
   for (const [path] of pages) {
     const result = await post(path, "admin");
     assert.equal(result.statusCode, 303, path);
-    assert.equal(result.headers.Location, path);
+    assert.equal(result.headers.Location, path.replace(/^\/admin/,require("../netlify/lib/owner-route").ownerPath()));
     const cookie = result.headers["Set-Cookie"];
     assert.match(cookie, /; Path=\/; HttpOnly; Secure; SameSite=Strict/);
     const event = { headers: { cookie: cookie.split(";")[0] } };

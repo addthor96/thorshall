@@ -180,7 +180,7 @@ async function handle(request,options){
     }
     const cookies=request.headers.get('cookie')||'';
     const owner=auth.isAuthorized({headers:{cookie:cookies}},'admin');
-    if(admin&&!owner)return post?stop(403):back(null,'/.netlify/functions/stats-session?return='+encodeURIComponent(ADMIN));
+    if(admin&&!owner)return stop(post?403:404);
     if(admin&&post&&/^multipart\/form-data;/i.test(request.headers.get('content-type')||'')){
       const store=connect(),campaign=await binding(store);
       try{await artwork.save(request,store,campaign.id)}

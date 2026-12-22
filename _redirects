@@ -3,14 +3,11 @@ https://gentle-mandazi-f0e944.netlify.app/* https://thorshall.gg/:splat 301!
 http://gentle-mandazi-f0e944.netlify.app/* https://thorshall.gg/:splat 301!
 
 # Thor's Hall canonical redirects — compact site
-/admin.html /admin 301!
 /t7smt-dashboard.html /t7smt-dashboard 301!
 /7smt-dashboard.html /t7smt-dashboard 301!
 /T7-dashboard.html /t7smt-dashboard 301!
 /t7-dashboard.html /t7smt-dashboard 301!
-/admin/7smt.html /admin/7smt 301!
-/admin /.netlify/functions/admin-dashboard 200!
-# Bonus hunt display and stream source. Editing stays inside the existing /admin workspace.
+# Bonus hunt display and stream source. Editing stays inside the private workspace.
 /bonus-hunt.html /bonus-hunt 301!
 /bonus-hunt /bonus-hunt.html 200
 /bonus-hunts /bonus-hunt 301!
@@ -19,6 +16,8 @@ http://gentle-mandazi-f0e944.netlify.app/* https://thorshall.gg/:splat 301!
 /bonus-hunt-overlay /bonus-hunt-overlay.html 200
 # Function source files and the bundled private admin view are never served as static files.
 /netlify/* /404.html 404!
+/tests/* /404.html 404!
+/docs/* /404.html 404!
 # Numbered partner dashboards use one protected template; add an explicit route per assigned code.
 /t1-dashboard.html /t1-dashboard 301!
 /t1-dashboard /.netlify/functions/partner-dashboard?partner=t1 200!

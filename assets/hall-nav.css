@@ -141,3 +141,14 @@ body[data-hall-page="contact"] .card :is(input,select,textarea) {background:#0a1
 body[data-hall-page="contact"] .card :is(input,select,textarea):focus {outline:2px solid #efc37c}
 body[data-hall-page="info"] .wrap .hero {border-radius:16px}
 body[data-hall-page="info"] .wrap .hero h1 {font-size:clamp(34px,4vw,55px)}
+
+#th-head #th-admin{display:inline-flex;align-items:center;justify-content:center;min-height:42px;line-height:1.15;font:650 14px/1.15 "Segoe UI",sans-serif;border-radius:8px;border:1px solid #a37a42;background:linear-gradient(#3d2c1d,#251c15);color:#ffda97;padding:0 15px;cursor:pointer;letter-spacing:normal;box-shadow:0 2px 7px #0003}
+#th-head #th-admin:hover,#th-head #th-admin[aria-current=page]{background:#f1c47b;color:#15100b;border-color:#f9dca1}
+#th-head #th-admin[aria-busy]{cursor:wait;opacity:.62}
+#th-head .th-owner-notice{position:absolute;top:100%;right:3%;color:#ffe4b3;background:#171820;border:1px solid #ae8545;border-radius:8px;padding:10px 15px;font-size:14px}
+@media(max-width:1250px){#th-head:has(#th-admin:not([hidden])) .th-bar{gap:18px}#th-head:has(#th-admin:not([hidden])) .th-right{gap:10px}#th-head:has(#th-admin:not([hidden])) #th-links{gap:18px}}
+@media(min-width:1011px) and (max-width:1140px){#th-head:has(#th-admin:not([hidden])) .th-brand span{display:none}}
+@media(max-width:1010px){#th-head:has(#th-admin:not([hidden])) .th-bar{gap:0}#th-head:has(#th-admin:not([hidden])) #th-links{gap:3px}}
+@media(max-width:740px){#th-head:has(#th-admin:not([hidden])) .th-brand span{display:none}#th-head #th-admin{min-height:40px;font-size:13px;padding:0 11px}}
+@media(max-width:480px){#th-head:has(#th-admin:not([hidden])) .th-right{gap:6px}#th-head:has(#th-admin:not([hidden])) #th-account summary{gap:4px;padding:0 8px}#th-head:has(#th-admin:not([hidden])) #th-account summary svg:first-child,#th-head:has(#th-admin:not([hidden])) #th-channel span{display:none}#th-head:has(#th-admin:not([hidden])) #th-channel {padding:0;min-width:14px;justify-content:center}#th-head:has(#th-admin:not([hidden])) .th-auth{padding:0 7px;font-size:12px}#th-head:has(#th-admin:not([hidden])) .th-auth svg{display:none}}
+@media(max-width:360px){#th-head #th-admin{padding:0 8px}#th-head:has(#th-admin:not([hidden])) #th-channel{display:none}#th-head:has(#th-admin:not([hidden])) .th-brand img{width:31px;height:31px}}

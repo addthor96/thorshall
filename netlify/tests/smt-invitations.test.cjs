@@ -1,10 +1,11 @@
 'use strict';
+process.env.STATS_SESSION_SECRET='invitation-tests-only-no-live-credentials';
 const test=require('node:test');
 const a=require('node:assert/strict');
 const auth=require('../lib/stats-auth.js');
 const {handle}=require('../lib/smt/site.cjs');
 const {memoryStore}=require('../lib/smt/storage.cjs');
-const base='https://thorshall.gg',admin='/admin/7smt',view='/t7smt-dashboard',setup=view+'/setup';
+const base='https://thorshall.gg',admin=require('../lib/smt/config.cjs').ADMIN,view='/t7smt-dashboard',setup=view+'/setup';
 const ownerKey='invitation-test-owner-only',pass='invitation test viewer passphrase';
 const check=token=>({action:'check',token});
 const activate=(token,password=pass)=>({action:'activate',token,password,confirm:password});

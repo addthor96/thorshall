@@ -189,7 +189,14 @@
     entryHunt='';
     $('entrySearch').value='';
   });
-  window.addEventListener('pagehide',()=>{if(entryDialog.open){entryDialog.close();clearEntries();$('entrySearch').value='';}});
+  window.addEventListener('pagehide',()=>{
+    if(entryDialog.open){entryDialog.close();clearEntries();$('entrySearch').value='';}
+    $('manager').hidden=true;
+    $('overlayUrl').value='';
+    streamToken='';
+  });
+  // A browser history restore must pass the server's current session check.
+  window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
   function renderOverlay(){const url=location.origin+'/bonus-hunt-overlay#token='+encodeURIComponent(streamToken);$('overlayUrl').value=url;$('overlayPreview').src=url;}
   function renderAll(){if(reviewingHuntId!==current().id)reviewingHuntId=null;fillDetails();renderLibrary();renderMetrics();renderPhase();renderVisibility();controls();}
   function completePending(){

@@ -15,6 +15,7 @@ const { partners } = require("../netlify/lib/partner-campaigns");
 function signed(access) {
   return { cookie: `${auth.COOKIE_NAME}=${auth.createSession(access)}` };
 }
+const {ownerPath}=require("../netlify/lib/owner-route");
 function post(password, access, returnTo = "/admin") {
   return { httpMethod: "POST", headers: { ...signed(access || "t2"), origin: "https://thorshall.gg", host: "thorshall.gg" }, body: new URLSearchParams({ password, return: returnTo }).toString() };
 }
@@ -40,25 +41,25 @@ test("only owner password grants admin; a partner session may upgrade through th
   }
   const accepted = await login(post("test-only-owner-password", "t2"));
   assert.equal(accepted.statusCode, 303);
-  assert.equal(accepted.headers.Location, "/admin");
+  assert.equal(accepted.headers.Location, ownerPath());
   assert.equal(auth.sessionAccess({ headers: { cookie: accepted.headers["Set-Cookie"].split(";")[0] } }), "admin");
 });
 
 test("owner session returns directly to hub, with no alternate open redirect", async () => {
   const result = await login({ httpMethod: "GET", headers: signed("admin"), queryStringParameters: { return: "/admin" } });
   assert.equal(result.statusCode, 303);
-  assert.equal(result.headers.Location, "/admin");
+  assert.equal(result.headers.Location, ownerPath());
   for (const returnTo of ["//outside.invalid", "/admin?return=https://outside.invalid", "/admin/../other"]) {
     assert.equal((await login(post("test-only-owner-password", "t2", returnTo))).headers.Location, "/");
   }
 });
 
 test("partner dashboards show an admin home link only for the owner", () => {
-  assert.match(renderDashboard(partners.t1, { isAdmin: true, partners: Object.values(partners) }), /href="\/admin">Admin home/);
-  assert.doesNotMatch(renderDashboard(partners.t1), /href="\/admin"/);
+  assert.ok(renderDashboard(partners.t1, { isAdmin: true, partners: Object.values(partners) }).includes(ownerPath()+'">Admin home'));
+  assert.ok(!renderDashboard(partners.t1).includes(ownerPath()));
 });
 
-test("hunt manager return stays on /admin and requires owner access", async () => {
+test("hunt manager return stays on the private path and requires owner access", async () => {
   const returnTo = "/admin?view=hunts";
   const page = await login({ httpMethod: "GET", headers: signed("t1"), queryStringParameters: { return: returnTo } });
   assert.equal(page.statusCode, 200);
@@ -67,5 +68,5 @@ test("hunt manager return stays on /admin and requires owner access", async () =
   const rejected = await login(post("test-only-t1-password", "t1", returnTo));
   assert.equal(rejected.statusCode, 401);
   const accepted = await login(post("test-only-owner-password", "t1", returnTo));
-  assert.equal(accepted.headers.Location, returnTo);
+  assert.equal(accepted.headers.Location, ownerPath()+"?view=hunts");
 });

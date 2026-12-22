@@ -128,10 +128,10 @@
     var naturalHeight=container.offsetHeight||960,scale=Math.min(1,window.innerWidth/520,window.innerHeight/naturalHeight);
     container.style.transform='scale('+scale+')';container.style.marginLeft=Math.max(0,(window.innerWidth-520*scale)/2)+'px';
   }
-  function showError(title,message,login){if(!overlay&&document.dispatchEvent&&typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('hunt:unavailable'));if(overlayMotion){overlayMotion.destroy();overlayMotion=null;}container.innerHTML=overlay?'<div class="overlay-error">'+esc(title)+'<p>'+esc(message)+'</p></div>':'<div class="access-screen"><div><span class="eyebrow">Thor’s Hall · Bonus hunts</span><h1>'+esc(title)+'</h1><p>'+esc(message)+'</p>'+(login?'<a class="button primary" href="/.netlify/functions/stats-session?return=%2Fadmin%3Fview%3Dhunts">Open admin</a>':'')+'</div></div>';fitOverlay();}
+  function showError(title,message,login){if(!overlay&&document.dispatchEvent&&typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('hunt:unavailable'));if(overlayMotion){overlayMotion.destroy();overlayMotion=null;}container.innerHTML=overlay?'<div class="overlay-error">'+esc(title)+'<p>'+esc(message)+'</p></div>':'<div class="access-screen"><div><span class="eyebrow">Thor’s Hall · Bonus hunts</span><h1>'+esc(title)+'</h1><p>'+esc(message)+'</p>'+(login?'<a class="button primary" href="/">Return home</a>':'')+'</div></div>';fitOverlay();}
   async function poll(){
     if(inFlight)return;clearTimeout(timer);var interval=overlay?3000:5000;
-    if(overlay&&!token){showError('Connect your stream overlay','Copy the OBS link from the hunt manager in /admin.');return;}
+    if(overlay&&!token){showError('Connect your stream overlay','Copy the OBS link from the private hunt manager.');return;}
     var controller=new AbortController(),abortTimer=setTimeout(function(){controller.abort();},15000);inFlight=true;
     try{
       var response=await fetch('/.netlify/functions/bonus-hunts-api?mode='+(overlay?'overlay':'viewer'),{signal:controller.signal,credentials:overlay?'omit':'same-origin',cache:'no-store',headers:overlay?{Authorization:'Bearer '+token}:{}});

@@ -1,11 +1,12 @@
 'use strict';
+process.env.STATS_SESSION_SECRET='unit-test-smt-sessions-only-never-production';
 const test=require('node:test');
 const a=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const auth=require('../lib/stats-auth.js');
 const site=require('../lib/smt/site.cjs');
 const {memoryStore}=require('../lib/smt/storage.cjs');
-const base='https://thorshall.gg', admin='/admin/7smt', dashboard='/t7smt-dashboard';
+const base='https://thorshall.gg', admin=require('../lib/smt/config.cjs').ADMIN, dashboard='/t7smt-dashboard';
 const ms=Date.parse('2026-12-20T10:15:00.000Z');
 const secrets={STATS_SESSION_SECRET:'unit-test-smt-sessions-only-never-production',
   STATS_ADMIN_PASSWORD:'unit-test-owner-private',RAINBET_STATISTIC_TOKEN:'unit-test-smt-api-only'};
@@ -89,7 +90,7 @@ test('t7smt-dashboard uses the canonical title and admin link, redirects all pre
 test('7smt requires production and a scoped login before any report request',async t=>{
   const f=fixture(t);
   for(const path of [admin,dashboard])a.ok((await f.hit(path,f.owner,undefined,base,false)).status>=400);
-  a.equal((await f.hit(admin)).status,303);
+  a.equal((await f.hit(admin)).status,404);
   for(const cookie of ['',signed('t1')]){
     const r=await f.hit(dashboard,cookie);a.equal(r.status,200);
     const body=await r.text();clean(body);
@@ -176,7 +177,7 @@ test('one-time 7smt credentials grant only the partner view and revocation rejec
   a.match(body,/<button>Sign out<\/button>/);a.match(body,/\$2,528\.15/);a.match(body,/-\$12\.50/);
   a.match(body,/Sportsbook NGR<\/dt>\s*<dd[^>]*>\$0\.00/);
   a.doesNotMatch(body,/Owner tools|viewer-password|\/admin\/7smt|value="(?:issue|revoke|sync)"|playrainbet\.com/);
-  a.equal((await f.hit(admin,cookie)).status,303);
+  a.equal((await f.hit(admin,cookie)).status,404);
   a.equal((await f.hit(admin,cookie,revoke)).status,403);
   a.equal((await f.hit(dashboard,cookie,revoke)).status,403);
   a.equal((await f.hit(admin,f.owner,revoke,other)).status,403);
@@ -253,7 +254,7 @@ test('private pages normalize alternate links and reject posts with extra parame
     if(path===dashboard){
       a.equal(tagged.status,200);a.equal(tagged.headers.get('location'),null);
     }else{
-      a.equal(tagged.status,303);a.equal(tagged.headers.get('location'),'/.netlify/functions/stats-session?return=%2Fadmin%2F7smt');
+      a.equal(tagged.status,404);a.equal(tagged.headers.get('location'),null);
     }
     for(const url of ['https://www.thorshall.gg'+path]){
       const res=await site.handle(new Request(url),{production:true,env:process.env});
@@ -282,7 +283,7 @@ test('T7 accepts the existing owner password before viewer setup and after revoc
     const cookie=header.split(';')[0];
     const event={headers:{cookie}};
     a.equal(auth.sessionAccess(event),'admin');
-    a.equal((await require('../functions/admin-dashboard').handler(event)).statusCode,200);
+    a.equal((await require('../functions/admin-dashboard').handler({...event,path:require('../lib/owner-route').ownerPath()})).statusCode,200);
     const page=await (await f.hit(dashboard,cookie)).text();
     clean(page,cookie);surface(page,true);
     a.match(page,/Tracked visits/);a.doesNotMatch(page,/View only|>Admin<|\/admin\/7smt/i);
@@ -403,7 +404,7 @@ test('T7 admin sign-in identifies the destination to the owner',async t=>{
     headers:{},httpMethod:'GET',queryStringParameters:{return:admin}
   });
   a.equal(result.statusCode,200);a.match(result.body,/SoccerMatchToday dashboard/);
-  a.match(result.body,/Open dashboard/);a.match(result.body,/name="return" value="\/admin\/7smt"/);
+  a.match(result.body,/Open dashboard/);a.ok(result.body.includes('name="return" value="'+admin+'"'));
   surface(result.body);clean(result.body);
 });
 

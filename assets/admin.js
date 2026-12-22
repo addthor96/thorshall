@@ -172,8 +172,7 @@
     revenue.append(element("span", "Casino NGR · USD"), metricNodes.ngr);
     const source = element("p", "Loading Rainbet report…", "partner-source");
     const actions = element("div", null, "partner-actions");
-    const landing = link("View page ↗", entry.landingPath, "quiet-button");
-    landing.target = "_blank"; landing.rel = "noopener noreferrer";
+    const landing = link("View page", entry.landingPath, "quiet-button");
     actions.append(link("Open dashboard", entry.dashboardPath, "button"), landing,
       button("Copy page link", "quiet-button", () => copyUrl(entry)), button("Copy campaign link", "quiet-button", () => copyUrl(entry, true)));
     const edit = button("Private workflow & notes", "partner-edit-toggle", () => openEditor(entry.code));

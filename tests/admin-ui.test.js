@@ -57,12 +57,17 @@ async function start({ directory = () => ({ ok: true, partners: structuredClone(
 }
 
 test("admin HTML and direct function require the master session with private headers", async () => {
-  for (const path of ["/admin", "/.netlify/functions/admin-dashboard"]) {
+  const { ownerPath } = require("../netlify/lib/owner-route");
+  for (const path of ["/admin", "/.netlify/functions/admin-dashboard", "/r/incorrect"]) {
+    const res=await handler({path,httpMethod:"GET",headers:{cookie:auth.sessionCookie("admin").split(";")[0]}});
+    assert.equal(res.statusCode,404);assert.equal(res.headers.Location,undefined);
+  }
+  for (const path of [ownerPath()]) {
     for (const access of [null, "t1", "t2", "manuel"]) {
       const response = await handler({ httpMethod: "GET", path, headers: access ? { cookie: `${auth.COOKIE_NAME}=${auth.createSession(access)}` } : {} });
-      assert.equal(response.statusCode, 303);
-      assert.equal(response.headers.Location, "/.netlify/functions/stats-session?return=%2Fadmin");
-      assert.equal(response.body, "");
+      assert.equal(response.statusCode, 404);
+      assert.equal(response.headers.Location, undefined);
+      assert.equal(response.body, "Not found.");
     }
     const response = await handler({ httpMethod: "GET", path, headers: { cookie: `${auth.COOKIE_NAME}=${auth.createSession("admin")}` } });
     assert.equal(response.statusCode, 200);
@@ -89,13 +94,20 @@ test("directory storage failure blocks editing and is not represented as zero pa
 
 test("existing admin links the hunt manager and keeps unauthorized hunt requests behind owner login", async () => {
   const page = renderAdminPage();
-  assert.match(page, /class="tool-card" href="\/admin\?view=hunts"/);
+  const workspace = require("../netlify/lib/owner-route.js").ownerPath();
+  assert.ok(page.includes(`class="tool-card" href="${workspace}?view=hunts"`));
+  assert.ok(page.includes(`class="tool-card" href="${workspace}/7smt"`));
+  assert.ok(page.includes(require("../netlify/lib/render-hall.cjs").header("admin")));
+  for (const asset of ["hall-nav.css", "hall-nav.js", "hall-profile.css", "hall-profile.js"]) assert.ok(page.includes("/assets/" + asset));
+  assert.match(page, /data-hall-page="admin"/);
+  assert.match(page, /Sign out of admin/);
+  assert.doesNotMatch(page, /<a[^>]+href="\/[^"]*"[^>]+target="_blank"/);
   assert.match(page, /id="partner-list"/);
   assert.doesNotMatch(page, /id="recent-payments"|id="payments-status"|id="payments-title"/);
   for (const access of [null,"t1","t2","manuel"]) {
-    const response = await handler({ httpMethod:"GET", queryStringParameters:{view:"hunts"}, headers:access?{cookie:`${auth.COOKIE_NAME}=${auth.createSession(access)}`}:{}});
-    assert.equal(response.statusCode,303);
-    assert.equal(response.headers.Location,"/.netlify/functions/stats-session?return=%2Fadmin%3Fview%3Dhunts");
+    const response = await handler({ httpMethod:"GET", path:require("../netlify/lib/owner-route").ownerPath(), queryStringParameters:{view:"hunts"}, headers:access?{cookie:`${auth.COOKIE_NAME}=${auth.createSession(access)}`}:{}});
+    assert.equal(response.statusCode, 404);
+      assert.equal(response.headers.Location, undefined);
   }
 });
 

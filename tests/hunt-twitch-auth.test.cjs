@@ -2,6 +2,7 @@
 
 const test = require("node:test"), assert = require("node:assert/strict"), path = require("node:path");
 const auth = require("../netlify/lib/hunt-twitch-auth");
+const stats = require("../netlify/lib/stats-auth");
 const ENV = { TWITCH_CLIENT_ID: "testclient12345", TWITCH_CLIENT_SECRET: "test-only-client-secret", STATS_SESSION_SECRET: "test-only-session-signing-secret-at-least-32-characters" };
 const ACCESS_TOKEN = "testOnlyAccessTokenDoNotDisplay";
 const clone = value => structuredClone(value);
@@ -64,6 +65,7 @@ test("OAuth requests only basic identity and returns to the selected hunt", asyn
   assert.equal(authorize.origin, "https://id.twitch.tv");
   assert.equal(authorize.searchParams.get("response_type"), "code");
   assert.equal(authorize.searchParams.get("scope"), "");
+  assert.equal(authorize.searchParams.get("force_verify"), "true");
   assert.equal(authorize.searchParams.get("redirect_uri"), auth.DEFAULT_REDIRECT);
   assert.match(login.start.cookies[0], /HttpOnly; SameSite=Lax; Max-Age=600; Secure/);
   assert.equal(login.response.statusCode, 303); assert.equal(login.response.headers.Location, "/bonus-hunt?twitch=connected#hunt=hunt-a");
@@ -74,7 +76,7 @@ test("OAuth requests only basic identity and returns to the selected hunt", asyn
   assert.ok(app.calls.every(call => call.options.signal instanceof AbortSignal && call.options.redirect === "error"));
 });
 
-test("home sign-in accepts only the exact root path and returns a verified session there", async () => {
+test("home sign-in accepts the exact root path and returns a verified session there", async () => {
   assert.equal(auth.safeReturn("/"), "/");
   for (const path of ["/?next=/admin", "/#hunt=home", "//other.test", "/%2Fother.test", "/index.html", "/admin", undefined]) {
     assert.equal(auth.safeReturn(path), "/bonus-hunt");
@@ -84,6 +86,19 @@ test("home sign-in accepts only the exact root path and returns a verified sessi
   assert.equal(login.response.headers.Location, "/?twitch=connected");
   const session = payload(await app.handler(event("session", { cookie: login.sessionCookie })));
   assert.equal(session.user.id, "123456789");
+});
+
+test("Twitch sign-in returns only to supported public pages and drops private or decorated paths", async () => {
+  for (const path of ["/leaderboard", "/info", "/contact", "/privacy", "/affiliate-disclosure"]) {
+    assert.equal(auth.safeReturn(path), path);
+    assert.equal(auth.safeReturn(path + "?redirect=https://other.test"), "/bonus-hunt");
+    assert.equal(auth.safeReturn(path + "/.."), "/bonus-hunt");
+    const login = await setup().login(path);
+    assert.equal(login.response.headers.Location, path + "?twitch=connected");
+  }
+  for (const path of ["/r/example", "/admin", "/.netlify/functions/hall-owner", "//thorshall.gg/contact"]) {
+    assert.equal(auth.safeReturn(path), "/bonus-hunt");
+  }
 });
 
 test("successful callbacks replace provider query parameters with a safe marker and keep session cookies", async () => {
@@ -99,11 +114,30 @@ test("successful callbacks replace provider query parameters with a safe marker 
   assert.equal(destination.hash, "#hunt=selected-hunt_2");
   assert.deepEqual([...destination.searchParams.keys()], ["twitch"]);
   assert.doesNotMatch(callback.headers.Location, /action=|code=|scope=|state=|discard-oauth-code-sentinel/);
-  assert.equal(callback.cookies.length, 2);
+  assert.equal(callback.cookies.length, 5);
+  for (const name of [stats.COOKIE_NAME, stats.GSC_COOKIE, stats.SMT_COOKIE]) {
+    assert.ok(callback.cookies.includes(stats.expiredCookie(name)));
+  }
   assert.match(callback.cookies[0], new RegExp("^" + auth.STATE_COOKIE + "=;.*Max-Age=0; Secure$"));
   assert.match(callback.cookies[1], new RegExp("^" + auth.SESSION_COOKIE + "=.*HttpOnly; SameSite=Lax; Max-Age=28800; Secure$"));
   const session = payload(await app.handler(event("session", { cookie: cookiePair(callback, auth.SESSION_COOKIE) })));
   assert.equal(session.user.login, "testviewer");
+});
+
+test("a new Twitch login on a shared device invalidates the previous server session", async () => {
+  const app = setup(), first = await app.login();
+  const start = await app.handler(event("login", { cookie: first.sessionCookie }));
+  const state = new URL(start.headers.Location).searchParams.get("state");
+  const callback = await app.handler(event("callback", {
+    cookie: first.sessionCookie + "; " + cookiePair(start, auth.STATE_COOKIE),
+    query: { state, code: "second-verified-login" }
+  }));
+  const current = cookiePair(callback, auth.SESSION_COOKIE);
+  assert.notEqual(current, first.sessionCookie);
+  assert.equal(await auth.getPredictionUser(event("session", { cookie: first.sessionCookie }), app.options), null);
+  assert.equal((await auth.getPredictionUser(event("session", { cookie: current }), app.options)).login, "testviewer");
+  assert.ok(callback.cookies.includes(stats.expiredCookie(stats.COOKIE_NAME)));
+  assert.equal([...app.store.records.keys()].filter(key => key.startsWith("session-")).length, 1);
 });
 
 test("sessions store encrypted access tokens and expose only verified Twitch identity", async () => {

@@ -5,7 +5,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {renderRewards,renderStandings}=require('./hall-rewards.cjs');
-const root = path.resolve(__dirname, '../..');
 const pages = [
   "404",
   "Calculator",
@@ -55,8 +54,10 @@ function header(page) {
     '<a id="th-channel" data-status="unknown" href="'+twitch+'" target="_blank" rel="noopener noreferrer" title="4ddthor · Twitch"><i aria-hidden="true"></i><span>Twitch</span></a>'+
     '<a class="th-auth" href="/bonus-hunt" id="th-login">'+svg('Twitch')+'<span>'+label('Predictions','Spár')+'</span></a>'+
     '<details id="th-account" hidden><summary>'+svg('user')+'<span></span>'+svg('chevron')+'</summary><div class="th-list">'+
-    '<span id="th-user-id" hidden></span><button type="button" id="th-admin" hidden>'+label('Admin','Umsjón')+'</button>'+
+    '<span id="th-user-id" hidden></span>'+
     link('/bonus-hunt',label('My predictions','Spárnar mínar'))+'<button type="button" id="th-logout">'+label('Sign out','Skrá út')+'</button><small role="status"></small></div></details>'+
+    '<button type="button" id="th-admin" hidden>'+label('Admin','Umsjón')+'</button>'+
+    '<span id="th-owner-notice" class="th-owner-notice" hidden role="status"></span>'+
     '<button type="button" id="th-toggle" aria-expanded="false" aria-label="'+label('Menu','Valmynd')+'" aria-controls="th-links">'+svg('menu')+'</button>'+
     '</div></div></header>';
 }
@@ -107,6 +108,7 @@ function render(html,page,figures) {
   return html;
 }
 if(require.main===module) {
+  const root = path.resolve(__dirname,'../..');
   const brand=process.argv[2];
   if(brand && !['--independent','--rainbet-partnership'].includes(brand)) throw Error('Unknown home branding option');
   // Optional second argument is a local JSON file. Only pass public aliases
@@ -120,4 +122,4 @@ if(require.main===module) {
   for(const [p,a,b] of updated) if(a!==b) fs.writeFileSync(p,b);
   console.log('Rendered '+pages.length+' public pages.');
 }
-module.exports={pages,render,svg,homeIdentity};
+module.exports={pages,render,svg,homeIdentity,header};

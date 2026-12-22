@@ -20,13 +20,10 @@
   X-Robots-Tag: noindex, follow
   Cache-Control: no-cache, no-store, must-revalidate
 
-/admin
+/r/*
   X-Robots-Tag: noindex, nofollow, noarchive
   Cache-Control: private, no-store
-
-/admin.html
-  X-Robots-Tag: noindex, nofollow, noarchive
-  Cache-Control: private, no-store
+  Referrer-Policy: no-referrer
 
 /bonus-hunt*
   X-Robots-Tag: noindex, nofollow, noarchive

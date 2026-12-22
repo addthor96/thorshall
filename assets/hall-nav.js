@@ -44,22 +44,26 @@
   // Use fixed first-party login destinations, never a user-supplied URL.
   const auth = '/.netlify/functions/hunt-twitch';
   const owner = '/.netlify/functions/hall-owner';
-  const home = document.body?.dataset.hallPage==='index';
-  const signInUrl = auth+'?action=login&return='+encodeURIComponent(home?'/':'/bonus-hunt');
-  if(home && location.pathname==='/' && location.search==='?twitch=connected'){
-    history.replaceState(history.state,'','/'+location.hash);
+  const workspace = document.body?.dataset.hallPage==='admin';
+  const returns=['/','/leaderboard','/info','/contact','/privacy','/affiliate-disclosure','/bonus-hunt'];
+  const destination=returns.includes(location.pathname)?location.pathname:'/';
+  const signInUrl = auth+'?action=login&return='+encodeURIComponent(destination);
+  if(destination!=='/bonus-hunt' && location.pathname===destination && location.search==='?twitch=connected'){
+    history.replaceState(history.state,'',destination+location.hash);
   }
   const channel = bar.querySelector('#th-channel');
   const login = bar.querySelector('#th-login');
   const account = bar.querySelector('#th-account');
   const userId = account.querySelector('#th-user-id');
-  const admin = account.querySelector('#th-admin');
+  const admin = bar.querySelector('#th-admin');
+  const notice = bar.querySelector('#th-owner-notice');
   const logout = bar.querySelector('#th-logout');
   const noLogin = t('Predictions','Spár');
   const signIn = t('Sign in with Twitch','Skrá inn með Twitch');
   const info = account.querySelector('small');
   function clearOwner(){
-    if(admin)admin.hidden=true;
+    if(admin){admin.hidden=true;admin.disabled=false;}
+    if(notice)notice.hidden=true;
   }
   function showId(id){
     if(!userId)return;
@@ -114,30 +118,35 @@
       account.querySelector('summary span').textContent='@'+s.user.login;
       const delay=Number.isFinite(s.revalidateAfter)?s.revalidateAfter:300;
       sessionTimer=setTimeout(session,Math.min(3600,Math.max(delay,5))*1000);
-      // This read only controls visibility. The server verifies the current
-      // Twitch session again when the owner explicitly opens Admin.
-      if(admin && validId){
-        const check=await json(owner);
-        if(seq===authSeq && check?.owner===true)admin.hidden=false;
-      }
+      if(!validId)return;
     }else visitor(s?.ok===true && s.configured===true && s.user===null);
+    // Discover the button independently from the location. A fresh, same-origin
+    // owner POST is required to open it. The response never enters local storage.
+    if(!admin || (!account.hidden && s?.user?.login!=='4ddthor'))return;
+    const access=await json(owner);
+    if(seq!==authSeq || document.hidden)return;
+    admin.hidden=!(access?.owner===true && !account.hidden || access?.admin===true);
+    if(workspace && access && admin.hidden)location.replace('/');
+    if(!admin.hidden && workspace && !location.search)admin.setAttribute('aria-current','page');
   }
   admin?.addEventListener('click',async()=>{
-    if(admin.hidden || admin.disabled || account.hidden || logout.disabled || document.hidden)return;
+    if(admin.hidden || admin.disabled || logout.disabled || document.hidden)return;
     const seq=++authSeq;
     clearTimeout(sessionTimer);
     admin.disabled=true;
-    info.textContent=t('Checking Twitch…','Staðfesti Twitch…');
+    account.open=false;
+    notice.hidden=true;
+    admin.setAttribute('aria-busy','true');
     const grant=await json(owner,{method:'POST',headers:{'X-Thorshall-Request':'open-admin'}});
-    admin.disabled=false;
-    if(seq!==authSeq)return;
-    if(grant?.ok===true){
-      info.textContent='';
-      location.assign('/admin');
+    admin.disabled=false;admin.removeAttribute('aria-busy');
+    if(seq!==authSeq||document.hidden)return;
+    if(grant?.ok===true && typeof grant.path==='string' && /^\/r\/[0-9a-f]{40}$/.test(grant.path)){
+      location.assign(grant.path);
       return;
     }
-    info.textContent=t('Could not open Admin. Try again.','Ekki tókst að opna stjórnborðið. Reyndu aftur.');
-    session();
+    notice.textContent=t('Sign in again to open Admin.','Skráðu þig inn aftur.');
+    notice.hidden=false;
+    sessionTimer=setTimeout(session,5000);
   });
   async function liveStatus(){
     clearTimeout(streamTimer);
@@ -162,7 +171,8 @@
     }
     visitor(true);
     // Clear any prediction UI from the previous viewer.
-    if(document.getElementById('hunt-view'))location.reload();
+    if(workspace)location.replace('/');
+    else if(document.getElementById('hunt-view'))location.reload();
     else login.focus();
   });
   function pause(){

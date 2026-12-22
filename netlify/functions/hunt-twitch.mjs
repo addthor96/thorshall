@@ -1,7 +1,7 @@
-import { getStore } from "@netlify/blobs";
 import auth from "../lib/hunt-twitch-auth.js";
 
-const handle = auth.createHandler({ connectStore: event => getStore({ name: auth.storeName(event), consistency: "strong" }) });
+// The shared store loader in hunt-twitch-auth opens Blobs only after validating the request.
+const handle = auth.createHandler();
 
 export default async function huntTwitch(request, context) {
   const url = new URL(request.url);

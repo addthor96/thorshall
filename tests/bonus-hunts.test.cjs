@@ -265,13 +265,13 @@ test("writes reject cross-site requests, missing headers, unsafe payloads, and e
   assert.throws(() => validateState(invalid));
 });
 
-test("owner login returns to admin and anonymous admin-page requests redirect to sign-in", async () => {
+test("owner login returns to the private space and anonymous requests get no redirect", async () => {
   const redirected = await adminPage(event("GET", "admin", null));
-  assert.equal(redirected.statusCode, 303);
-  assert.match(redirected.headers.Location, /return=%2Fadmin%3Fview%3Dhunts$/);
+  assert.equal(redirected.statusCode, 404);
+  assert.equal(redirected.headers.Location, undefined);
   const loginResult = await login({ httpMethod: "POST", headers: {}, queryStringParameters: {}, body: new URLSearchParams({ password: process.env.DASHBOARD_PASSWORD, return: "/admin" }).toString() });
   assert.equal(loginResult.statusCode, 303);
-  assert.equal(loginResult.headers.Location, "/admin");
+  assert.equal(loginResult.headers.Location, require("../netlify/lib/owner-route").ownerPath());
   assert.match(loginResult.headers["Set-Cookie"], /HttpOnly; Secure; SameSite=Strict/);
   const unsafeReturn = await login({ httpMethod: "POST", headers: {}, queryStringParameters: {}, body: new URLSearchParams({ password: process.env.DASHBOARD_PASSWORD, return: "https://unrelated.test" }).toString() });
   assert.equal(unsafeReturn.headers.Location, "/");

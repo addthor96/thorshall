@@ -100,6 +100,8 @@ test('private entries distinguish empty results, permission errors and stale req
   assert.match(app.nodes.get('entryCount').textContent,/Sign in as admin/);
   assert.equal(app.nodes.get('predictionTable').hidden,true);
   app.events.get('pagehide')();
+  assert.equal(app.nodes.get('manager').hidden,true);
+  assert.equal(app.nodes.get('overlayUrl').value,'');
   assert.equal(app.nodes.get('predictionDialog').open,false);
 });
 

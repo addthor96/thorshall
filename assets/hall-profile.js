@@ -35,7 +35,7 @@
         '<small>Twitch member</small><h2 id="hall-profile-title">Rainbet profile</h2>' +
         '<p></p><label>Rainbet username<input name="rainbetName" maxlength="64" required autocapitalize="none" spellcheck="false"></label>' +
         '<label>Rainbet ID <span>(optional)</span><input name="rainbetId" maxlength="128" autocapitalize="none" spellcheck="false"></label>' +
-        '<p>Only you and the Hall admin can see these details. We save them with each new hunt entry. Editing your profile won’t change earlier entries. <a href="/privacy" target="_blank" rel="noopener" style="color:inherit">Privacy notice</a></p>' +
+        '<p>Only you and the Hall admin can see these details. We save them with each new hunt entry. Editing your profile won’t change earlier entries. <a href="/privacy" class="hp-privacy">Privacy notice</a></p>' +
         '<div class="hp-status" role="status">Opening profile…</div>' +
         '<div class="hp-actions"><button type="button">Cancel</button><button type="submit" disabled>Save profile</button></div></form>';
       const form = dialog.querySelector('form'), status = form.querySelector('.hp-status');

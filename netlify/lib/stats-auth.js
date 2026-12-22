@@ -8,6 +8,9 @@ const SMT_COOKIE = "__Host-smt_session";
 const GSC_COOKIE = "th_gsc_session";
 const SESSION_SECONDS = 60 * 60 * 8;
 const TWITCH_GRANT_SECONDS = 15 * 60;
+// Verified Twitch account. Neither a renamed account nor an environment
+// override may transfer admin rights to another Twitch ID.
+const TWITCH_OWNER_ID = "472349094";
 const TWITCH_OWNER_LOGIN = "4ddthor";
 const CREATOR_ACCESS = new Set(["manuel", "piyush", "radhika", "arshan", "mithra", "ayush", ...Object.keys(partners)]);
 const VALID_ACCESS = new Set(["admin", ...CREATOR_ACCESS]);
@@ -50,10 +53,9 @@ function sessionCookie(access) {
 }
 
 // A Twitch grant is valid only with the exact browser session used to open
-// Admin. Changing the configured owner or the Twitch session invalidates it.
+// Admin. Changing the owner, Twitch client or browser session invalidates it.
 function twitchOwnerId() {
-  const id = process.env.TWITCH_ADMIN_USER_ID;
-  return typeof id === "string" && /^[1-9]\d{0,19}$/.test(id) && isConfigured("admin") ? id : "";
+  return isConfigured("admin") ? TWITCH_OWNER_ID : "";
 }
 
 // Only pass the server-verified Twitch profile here. A display name or a
@@ -65,14 +67,14 @@ function isTwitchOwner(viewer) {
 
 function twitchBinding(event) {
   const owner = twitchOwnerId();
-  if (!owner) return "";
+  const client = process.env.TWITCH_CLIENT_ID;
+  if (!owner || !client || !/^[A-Za-z0-9]{4,100}$/.test(client)) return "";
   const header = event?.headers?.cookie || event?.headers?.Cookie || "";
   const name = "thorshall_twitch_session";
   const matches = header.split(";").filter(item => item.split("=")[0].trim() === name);
   const supplied = readCookie(header, name);
   if (matches.length !== 1 || !/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/.test(supplied)) return "";
-  // Version the binding so older, ID-only grants cannot survive this change.
-  return sign("twitch-owner-v2:" + owner + ":" + TWITCH_OWNER_LOGIN + ":" + supplied);
+  return sign("twitch-owner-v3:" + client + ":" + owner + ":" + TWITCH_OWNER_LOGIN + ":" + supplied);
 }
 
 // Only the owner bridge calls this, after a fresh server-to-server Twitch check.
@@ -91,15 +93,19 @@ function expiredCookie(name) {
 }
 
 function readCookie(header, name) {
+  let value = "";
+  let seen = false;
   for (const item of String(header || "").split(";")) {
     const index = item.indexOf("=");
     if (index < 0) continue;
     if (item.slice(0, index).trim() === name) {
-      try { return decodeURIComponent(item.slice(index + 1).trim()); }
+      if (seen) return "";
+      seen = true;
+      try { value = decodeURIComponent(item.slice(index + 1).trim()); }
       catch { return ""; }
     }
   }
-  return "";
+  return value;
 }
 
 function isConfigured(access = "admin") {
@@ -129,7 +135,7 @@ function validatedSession(event) {
   try {
     const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     const access = String(decoded.access || "").toLowerCase();
-    if (!VALID_ACCESS.has(access) || !Number.isFinite(decoded.exp) || decoded.exp <= Math.floor(Date.now() / 1000)) return null;
+    if (!VALID_ACCESS.has(access) || !Number.isSafeInteger(decoded.exp) || decoded.exp <= Math.floor(Date.now() / 1000)) return null;
     if (Object.hasOwn(decoded, "twitch")) {
       const binding = twitchBinding(event);
       if (!binding || access !== "admin" || typeof decoded.twitch !== "string" || !safeEqual(decoded.twitch, binding)) return null;

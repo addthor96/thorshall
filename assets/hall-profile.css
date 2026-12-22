@@ -21,3 +21,5 @@
 #hall-profile button[hidden] {display:none}
 #hall-profile button:disabled {opacity:.5;cursor:default}
 #hall-profile button:hover:not(:disabled) {filter:brightness(1.1)}
+
+.hp-privacy{color:inherit;text-decoration:underline}

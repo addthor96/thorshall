@@ -169,7 +169,7 @@ function renderOwner({cfg,view,db,now,form,hidden,banner}){
     ['statements',glyph.statement,'Statements'],['checks',glyph.pulse,'Data checks','Checks'],['banner',glyph.banner,'Banner']];
   const content=(key,html)=>`<section class="pane" id="${key}" tabindex="-1" aria-labelledby="jump-${key}">${html}</section>`;
   return `<header><div class="wrap bar"><div class="logo">${brand}</div><span class="descriptor">T7 · Campaign admin</span>
-    <nav class="access" aria-label="Admin navigation"><a href="/admin">${glyph.back}Admin</a>
+    <nav class="access" aria-label="Admin navigation"><a href="${ADMIN.slice(0,-5)}">${glyph.back}Admin</a>
       <a href="/.netlify/functions/stats-session?logout=1">${glyph.exit}Sign out</a></nav></div></header>
     <main class="wrap workspace">
       <div class="campaign"><div class="name"><h1>${esc(view.config.name)}</h1>${tag(status,locked&&(!ended||cfg.renew))}</div>

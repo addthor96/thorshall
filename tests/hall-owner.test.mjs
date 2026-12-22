@@ -3,17 +3,18 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import stats from "../netlify/lib/stats-auth.js";
 import twitch from "../netlify/lib/hunt-twitch-auth.js";
+import route from "../netlify/lib/owner-route.js";
 import { createOwnerHandler } from "../netlify/functions/hall-owner.mjs";
 import admin from "../netlify/functions/admin-dashboard.js";
 import passwordLogin from "../netlify/functions/stats-session.js";
 
 const ORIGIN = "https://thorshall.gg";
-const OWNER = "928128928";
+const OWNER = "472349094";
 const LOGIN = "4ddthor";
 const DEPLOYMENT = { deploy: { context: "production", published: true } };
 const POST = { origin: ORIGIN, "sec-fetch-site": "same-origin", "x-thorshall-request": "open-admin" };
 const pair = cookie => cookie.split(";")[0];
-const event = cookie => ({ headers: { cookie } });
+const event = cookie => ({ path: route.ownerPath(), rawUrl: ORIGIN + route.ownerPath(), headers: { cookie, host: "thorshall.gg" } });
 beforeEach(() => {
   Object.assign(process.env, {
     TWITCH_ADMIN_USER_ID: OWNER,
@@ -87,25 +88,69 @@ test("only explicit POST grants admin after a fresh verification, bound to this 
   assert.match(menu.headers.get("cache-control"), /no-store/);
   assert.equal(f.provider.calls, 1);
   const opened = await f.call();
-  assert.deepEqual(await opened.json(), { ok: true });
+  assert.deepEqual(await opened.json(), { ok: true, path: route.ownerPath() });
   assert.equal(f.provider.calls, 2);
   const cookie = opened.headers.get("set-cookie");
   assert.match(cookie, /HttpOnly; Secure; SameSite=Strict; Max-Age=900$/);
   const grant = pair(cookie), both = f.sid + "; " + grant;
   assert.equal(stats.sessionAccess(event(both)), "admin");
   assert.equal((await admin.handler(event(both))).statusCode, 200);
-  assert.equal((await admin.handler(event(f.sid))).statusCode, 303);
-  assert.equal((await admin.handler(event(grant))).statusCode, 303);
-  assert.equal((await admin.handler(event(both + "invalid"))).statusCode, 303);
+  assert.equal((await admin.handler(event(f.sid))).statusCode, 404);
+  assert.equal((await admin.handler(event(grant))).statusCode, 404);
+  assert.equal((await admin.handler(event(both + "invalid"))).statusCode, 404);
   assert.equal(stats.sessionAccess(event(grant)), "");
+  assert.equal(stats.sessionAccess(event(both + "; " + grant)), "");
   assert.equal(stats.sessionAccess(event(both + "; " + f.sid)), "");
   assert.equal(stats.sessionAccess(event((await fixture()).sid + "; " + grant)), "");
-  process.env.TWITCH_ADMIN_USER_ID = "123456";
+  process.env.TWITCH_CLIENT_ID = "anotherclient";
   assert.equal(stats.sessionAccess(event(both)), "");
 });
 
-test("unknown, invalid and changed owner IDs never fall back to Twitch login or display names", async () => {
-  const f = await fixture();
+test("viewer, stale or ambiguous cookies cannot return the owner route", async () => {
+  const f = await fixture("111111111", 7200, "viewer");
+  const adminCookie = pair(stats.sessionCookie("admin"));
+  const viewerCookie = pair(stats.sessionCookie("t1"));
+  for (const cookie of [viewerCookie, f.sid + "; " + adminCookie, f.sid + "; " + viewerCookie,
+    adminCookie + "; " + viewerCookie, viewerCookie + "; " + adminCookie, adminCookie + "; " + f.sid + "invalid"]) {
+    assert.deepEqual(await (await f.call("GET", cookie)).json(), { owner: false });
+    const denied = await f.call("POST", cookie);
+    assert.equal(denied.status, 403);
+    assert.equal(denied.headers.has("set-cookie"), false);
+    assert.deepEqual(await denied.json(), { ok: false });
+  }
+});
+
+test("manual owner navigation requires a valid signed session and same-origin POST", async () => {
+  const f = await fixture(), password = pair(stats.sessionCookie("admin"));
+  assert.deepEqual(await (await f.call("GET", password)).json(), { owner: false, admin: true });
+  assert.deepEqual(await (await f.call("GET", f.sid + "; " + password)).json(), { owner: true, admin: true });
+  const allowed = await f.call("POST", password);
+  assert.deepEqual(await allowed.json(), { ok: true, path: route.ownerPath() });
+  assert.equal(allowed.headers.has("set-cookie"), false);
+  for (const headers of [{ origin: "" }, { "x-thorshall-request": "" }, { host: "unexpected.invalid" }]) {
+    const denied = await f.call("POST", password, headers);
+    assert.equal(denied.status, 403);
+    assert.deepEqual(await denied.json(), { ok: false });
+  }
+});
+
+test("manual sign-out removes private access and a viewer cannot reopen the dashboard", async () => {
+  const viewer = await fixture("111111111", 7200, "viewer");
+  const password = pair(stats.sessionCookie("admin"));
+  const signedOut = await passwordLogin.handler({
+    ...event(password), httpMethod: "GET", queryStringParameters: { logout: "1" }
+  });
+  assert.equal(signedOut.statusCode, 303);
+  assert.equal(signedOut.headers["Set-Cookie"], stats.expiredCookie(stats.COOKIE_NAME));
+  const browser = viewer.sid + "; " + pair(signedOut.headers["Set-Cookie"]);
+  assert.equal(stats.isAuthorized(event(browser), "admin"), false);
+  assert.equal((await admin.handler(event(browser))).statusCode, 404);
+  assert.deepEqual(await (await viewer.call("GET", browser)).json(), { owner: false });
+  assert.equal((await viewer.call("POST", browser)).status, 403);
+});
+
+test("legacy environment values cannot grant access to a different account using the owner login", async () => {
+  const f = await fixture("111111111");
   for (const value of ["", LOGIN, "0", "000", " " + OWNER, OWNER + ",111", "111111111"]) {
     process.env.TWITCH_ADMIN_USER_ID = value;
     assert.deepEqual(await (await f.call("GET")).json(), { owner: false });
@@ -114,9 +159,9 @@ test("unknown, invalid and changed owner IDs never fall back to Twitch login or 
     assert.equal(res.headers.has("set-cookie"), false);
   }
   assert.equal(f.provider.calls, 1);
-  process.env.TWITCH_ADMIN_USER_ID = OWNER;
-  f.user.id = "111111111";
-  assert.equal((await f.call()).status, 403);
+  const owner = await fixture();
+  owner.user.id = "111111111";
+  assert.equal((await owner.call()).status, 403);
 });
 
 test("the wrong Twitch account stays a viewer even if its ID was configured by mistake", async () => {
@@ -131,22 +176,19 @@ test("the wrong Twitch account stays a viewer even if its ID was configured by m
     assert.equal(result.status, 403);
     assert.equal(result.headers.has("set-cookie"), false);
     assert.equal(stats.twitchAdminCookie(event(cookie), f.user, Date.now() + 60000), "");
-    assert.equal((await admin.handler(event(cookie))).statusCode, 303);
+    assert.equal((await admin.handler(event(cookie))).statusCode, 404);
   }
 });
 
-test("the right login with a different ID cannot open Admin, and no ID is inferred when unset", async () => {
+test("the pin works without a manual setting, and the same login with a different ID cannot open Admin", async () => {
+  delete process.env.TWITCH_ADMIN_USER_ID;
   const other = await fixture("111111111");
   assert.deepEqual(await (await other.call("GET")).json(), { owner: false });
   assert.equal((await other.call()).status, 403);
   const f = await fixture();
   const both = f.sid + "; " + pair((await f.call()).headers.get("set-cookie"));
-  delete process.env.TWITCH_ADMIN_USER_ID;
-  assert.deepEqual(await (await f.call("GET")).json(), { owner: false });
-  const res = await f.call("POST", both);
-  assert.equal(res.status, 403);
-  assert.equal(res.headers.has("set-cookie"), false);
-  assert.equal((await admin.handler(event(both))).statusCode, 303);
+  assert.deepEqual(await (await f.call("GET")).json(), { owner: true });
+  assert.equal((await admin.handler(event(both))).statusCode, 200);
 });
 
 test("a renamed account cannot use the cached owner login, even on a concurrent storage update", async () => {
@@ -211,10 +253,10 @@ test("the Admin page enforces grant expiry and Admin sign-out preserves the Twit
   assert.deepEqual(await (await f.call("GET", f.sid)).json(), { owner: true });
   const later = Date.now() + 15 * 60 * 1000;
   t.mock.method(Date, "now", () => later);
-  assert.equal((await admin.handler(event(both))).statusCode, 303);
+  assert.equal((await admin.handler(event(both))).statusCode, 404);
 });
 
-test("Twitch login, logout and owner configuration preserve independent password fallback", async () => {
+test("Twitch sign-out clears private cookies and a fresh independent password login remains available", async () => {
   const f = await fixture();
   const password = pair(stats.sessionCookie("admin"));
   const both = f.sid + "; " + password;
@@ -222,16 +264,18 @@ test("Twitch login, logout and owner configuration preserve independent password
   assert.equal(opened.status, 200);
   assert.equal(opened.headers.has("set-cookie"), false);
   const result = await f.logout(both);
-  assert.ok(!result.cookies.some(c => c.startsWith(stats.COOKIE_NAME + "=")));
+  for (const name of [stats.COOKIE_NAME, stats.SMT_COOKIE, stats.GSC_COOKIE]) {
+    assert.ok(result.cookies.includes(stats.expiredCookie(name)));
+  }
   delete process.env.TWITCH_ADMIN_USER_ID;
   assert.equal(stats.sessionAccess(event(password)), "admin");
   assert.equal(stats.sessionAccess(event(pair(stats.sessionCookie("t1")))), "t1");
   const signedIn = await passwordLogin.handler({
     httpMethod: "POST", headers: { host: "thorshall.gg", origin: ORIGIN },
-    body: new URLSearchParams({ return: "/admin", password: process.env.STATS_ADMIN_PASSWORD }).toString()
+    body: new URLSearchParams({ return: route.ownerPath(), password: process.env.STATS_ADMIN_PASSWORD }).toString()
   });
   assert.equal(signedIn.statusCode, 303);
-  assert.equal(signedIn.headers.Location, "/admin");
+  assert.equal(signedIn.headers.Location, route.ownerPath());
   const manual = pair(signedIn.headers["Set-Cookie"]);
   assert.equal(stats.isTwitchGrant(event(manual)), false);
   assert.equal((await admin.handler(event(manual))).statusCode, 200);

@@ -16,20 +16,13 @@ body.admin-workspace {
   font-size:14px;
 }
 body.admin-workspace::before{display:none}
-.admin-workspace .site-header{border-color:#26303d;background:#111720e8}
-.admin-workspace .header-inner{min-height:82px}
-.admin-workspace .brand{font:700 19px/1.1 var(--sans);letter-spacing:.045em}
-.admin-workspace .brand-mark{height:38px;width:38px;color:var(--gold)}
-.admin-workspace .brand small{color:#91a0b3;font-size:8px;letter-spacing:.19em}
-.admin-workspace .header-nav{color:#a6b1c1}
-.admin-workspace .header-nav .logout{border-color:#354151;border-radius:7px;color:#d0d8e4}
 .admin-workspace .shell{width:min(1240px,calc(100% - 64px))}
 .admin-shell{padding-top:28px;padding-bottom:12px}
 .admin-intro{display:flex;justify-content:space-between;gap:24px;align-items:center;margin-bottom:24px}
 .admin-intro .eyebrow{color:#8d9bb0;font-size:9px;letter-spacing:.18em;margin:0 0 6px}
 .admin-intro h1{font:650 32px/1.1 var(--sans);letter-spacing:-1.1px;margin:0;color:#eef1f7}
-.admin-access{display:flex;align-items:center;gap:8px;flex-shrink:0;border:1px solid #344033;border-radius:999px;background:#202d222e;padding:7px 11px;color:#b6cbb8;font-size:10px;font-weight:500}
-.access-dot{width:5px;height:5px;background:#a5c6aa;border-radius:50%}
+.workspace-exit{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 13px;font:600 13px/1.3 var(--sans);color:#d7dce4;border:1px solid #3a4557;border-radius:8px;background:#141c28;text-decoration:none}
+.workspace-exit:hover{color:#f4ce8f;border-color:#ad8d57}
 .admin-shell h2{scroll-margin-top:24px}
 .admin-shell h2,.admin-shell .panel h2{font:600 18px/1.3 var(--sans);letter-spacing:-.3px;margin:0;color:#e9edf5}
 .admin-shell .panel-kicker{color:#98a5b8;font-size:9px;margin:0 0 6px;letter-spacing:.15em}
@@ -173,8 +166,6 @@ body.admin-workspace::before{display:none}
 }
 @media(max-width:800px){
   .admin-workspace .shell{width:calc(100% - 36px)}
-  .admin-workspace .header-inner{min-height:76px}
-  .admin-workspace .brand{font-size:17px}
   .admin-shell{padding-top:23px}
   .tool-card{padding:15px 12px;gap:10px}
   .tool-card p{font-size:10px}
@@ -196,16 +187,9 @@ body.admin-workspace::before{display:none}
 }
 @media(max-width:650px){
   .admin-workspace .shell{width:calc(100% - 28px)}
-  .admin-workspace .header-inner{min-height:70px;gap:12px}
-  .admin-workspace .brand{font-size:15px;gap:9px}
-  .admin-workspace .brand-mark{height:31px;width:31px}
-  .admin-workspace .brand small{font-size:7px;margin-top:5px}
-  .admin-workspace .header-nav{gap:10px}
-  .admin-workspace .header-nav a{font-size:10px}
-  .admin-workspace .header-nav .logout{padding:7px 11px}
   .admin-intro{margin-bottom:18px;gap:12px}
   .admin-intro h1{font-size:29px}
-  .admin-access{font-size:9px;padding:6px 9px;gap:6px}
+  .workspace-exit{font-size:12px;padding:8px 10px;gap:6px}
   .admin-shell h2{scroll-margin-top:20px}
   .admin-shell h2,.admin-shell .panel h2{font-size:17px}
   .tools-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:0}

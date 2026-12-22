@@ -10,3 +10,6 @@
 
 [functions."admin-dashboard"]
   included_files = ["netlify/views/hunts-admin.html"]
+
+[functions."owner-space"]
+  included_files = ["netlify/views/hunts-admin.html"]

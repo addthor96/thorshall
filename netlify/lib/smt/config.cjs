@@ -1,7 +1,7 @@
 'use strict';
 const {check,iso}=require('./ledger.cjs');
 const NAME='SoccerMatchToday', ORIGIN='https://thorshall.gg';
-const TITLE='t7smt-dashboard', PATH='/'+TITLE, ADMIN='/admin/7smt';
+const TITLE='t7smt-dashboard', PATH='/'+TITLE, ADMIN=require('../owner-route.js').ownerPath()+'/7smt';
 const LEGACY_PATHS=Object.freeze(['/7smt-dashboard','/T7-dashboard','/t7-dashboard']);
 // Keep existing ledgers in their original store namespace.
 const LEGACY_SUFFIX='59a3087d55a63297f93e4239';

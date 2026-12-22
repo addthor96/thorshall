@@ -13,6 +13,7 @@ const {
 } = require("../lib/stats-auth");
 const { partners, getPartner } = require("../lib/partner-campaigns");
 
+const {ownerPath} = require("../lib/owner-route.js");
 const RETURN_ACCESS = new Map([
   ["/admin", "admin"],
   ["/admin/7smt", "admin"],
@@ -28,6 +29,8 @@ const RETURN_ACCESS = new Map([
 
 function safeReturn(value) {
   const path = String(value || "").trim();
+  const workspace = ownerPath();
+  if ([workspace,workspace+"/7smt",workspace+"?view=hunts"].includes(path)) return path;
   return RETURN_ACCESS.has(path) ? path : "/";
 }
 
@@ -69,8 +72,8 @@ function escapeHtml(value) {
 function loginPage(returnTo, access, message = "") {
   const notice = message ? `<p class="notice">${escapeHtml(message)}</p>` : "";
   const label = displayName(access);
-  const campaignAdmin = returnTo === "/admin/7smt";
-  const ownerHub = returnTo === "/admin" || campaignAdmin || returnTo === "/admin?view=hunts";
+  const campaignAdmin = returnTo === "/admin/7smt" || returnTo === ownerPath()+"/7smt";
+  const ownerHub = access === "admin" || returnTo === "/admin" || campaignAdmin || returnTo === "/admin?view=hunts";
   const title = campaignAdmin ? "T7 · Campaign admin" : ownerHub ? "Thor's Hall Admin" : `Private ${escapeHtml(label)} Statistics`;
   const heading = ownerHub ? "Admin sign-in" : `Private ${escapeHtml(label)} statistics`;
   const description = campaignAdmin ? "Sign in with your admin password to manage the SoccerMatchToday dashboard." : ownerHub ? "Enter your owner password to manage partners, campaigns, payment records and bonus hunts." : "Enter the password assigned to this statistics page.";
@@ -91,7 +94,7 @@ exports.handler = async function (event) {
     const origin = event.headers?.origin || event.headers?.Origin;
     const host = event.headers?.host || event.headers?.Host;
     // HTML form posts are same-origin. Reject a supplied cross-site Origin.
-    if (origin && (!host || origin !== `https://${host}`)) {
+    if (event.headers?.["sec-fetch-site"] === "cross-site" || (host && !origin) || origin && (!host || origin !== `https://${host}`)) {
       return { statusCode: 403, headers: headers(), body: "Please sign in from this website." };
     }
     if (String(event.body || "").length > 8192) {
@@ -133,8 +136,10 @@ exports.handler = async function (event) {
     };
   }
 
+  // Resolve legacy return hints only after successful authentication.
+  const destination = () => returnTo.replace(/^\/admin(?=$|[/?])/, ownerPath());
   if (isAuthorized(event, access)) {
-    return { statusCode: 303, headers: headers({ Location: returnTo }), body: "" };
+    return { statusCode: 303, headers: headers({ Location: destination() }), body: "" };
   }
 
   if (method === "POST") {
@@ -143,7 +148,7 @@ exports.handler = async function (event) {
       return {
         statusCode: 303,
         headers: headers({
-          Location: returnTo,
+          Location: destination(),
           "Set-Cookie": sessionCookie(grantedAccess)
         }),
         body: ""
@@ -157,5 +162,5 @@ exports.handler = async function (event) {
 
 exports.config = {
   path: "/.netlify/functions/stats-session",
-  rateLimit: { windowLimit: 30, windowSize: 60, aggregateBy: ["ip", "domain"] }
+  rateLimit: { windowLimit: 10, windowSize: 60, aggregateBy: ["ip", "domain"] }
 };

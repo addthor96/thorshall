@@ -12,6 +12,7 @@ const LOGIN_LIMIT = 30;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/;
 const USER_ID = /^[1-9]\d{0,19}$/;
 const LOGIN = /^[a-z0-9_]{1,25}$/;
+const PUBLIC_RETURNS = new Set(["/", "/leaderboard", "/info", "/contact", "/privacy", "/affiliate-disclosure"]);
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8", "Cache-Control": "private, no-store, max-age=0",
   "CDN-Cache-Control": "no-store", "Netlify-CDN-Cache-Control": "no-store", "Vary": "Cookie",
@@ -55,7 +56,7 @@ async function openStore(event) {
   return getStore({ name: storeName(event), consistency: "strong" });
 }
 function safeReturn(value) {
-  if (value === "/") return "/";
+  if (PUBLIC_RETURNS.has(value)) return value;
   if (typeof value !== "string" || value.length > 200 || /[\u0000-\u0020\\]/.test(value)) return "/bonus-hunt";
   return /^\/bonus-hunt(?:#hunt=[A-Za-z0-9_-]{1,80})?$/.test(value) ? value : "/bonus-hunt";
 }
@@ -188,6 +189,20 @@ function returnSuccess(path) {
   return pathname + "?twitch=connected" + (hash ? "#" + hash : "");
 }
 function sameOrigin(event, config) { return header(event, "origin") === config.origin && (!header(event, "sec-fetch-site") || header(event, "sec-fetch-site") === "same-origin") && header(event, "x-thorshall-request") === "twitch-session"; }
+function authorize(config, state, ttl) {
+  // Always show Twitch's consent screen, including on shared computers.
+  const url = new URL("https://id.twitch.tv/oauth2/authorize");
+  url.search = new URLSearchParams({ response_type: "code", client_id: config.clientId,
+    redirect_uri: config.redirect, scope: "", force_verify: "true", state }).toString();
+  return redirect(url.href, [cookie(config, STATE_COOKIE, state, ttl, ENDPOINT)]);
+}
+async function revokeSession(store, supplied) {
+  if (typeof store.delete !== "function") throw new AuthUnavailable();
+  const key = keyFor("session", supplied);
+  if (!(await store.getWithMetadata(key, { type: "json", consistency: "strong" }))) return;
+  await store.delete(key);
+  if (await store.getWithMetadata(key, { type: "json", consistency: "strong" })) throw new AuthUnavailable();
+}
 function createHandler(options = {}) {
   const settings = deps(options);
   return async event => {
@@ -214,17 +229,13 @@ function createHandler(options = {}) {
       try {
         const supplied = readCookie(event, SESSION_COOKIE);
         if (validOpaque(config, "twitch-session-v1", supplied)) {
-          const sessions = await settings.connectStore(event);
-          if (typeof sessions.delete !== "function") throw new AuthUnavailable();
-          const key = keyFor("session", supplied);
-          await sessions.delete(key);
-          if (await sessions.getWithMetadata(key, { type: "json", consistency: "strong" })) throw new AuthUnavailable();
+          await revokeSession(await settings.connectStore(event), supplied);
         }
       }
       catch { return result(503, { ok: false, error: new AuthUnavailable().message }); }
       const cookies = [cookie(config, SESSION_COOKIE, "", 0), clearState];
       const stats = require("./stats-auth");
-      if (stats.isTwitchGrant(event)) cookies.push(stats.expiredCookie(stats.COOKIE_NAME));
+      cookies.push(...[stats.COOKIE_NAME, stats.GSC_COOKIE, stats.SMT_COOKIE].map(stats.expiredCookie));
       return { ...result(200, { ok: true, user: null }), cookies };
     }
     let store, returnPath = "/bonus-hunt";
@@ -239,18 +250,14 @@ function createHandler(options = {}) {
           const data = pending?.data;
           if (data?.schema === 1 && data.origin === config.origin && data.returnPath === returnPath && data.consumed === false
               && Number.isSafeInteger(data.createdAt) && data.createdAt <= now && Number.isSafeInteger(data.expiresAt) && data.expiresAt > now && data.expiresAt <= data.createdAt + STATE_MS) {
-            const url = new URL("https://id.twitch.tv/oauth2/authorize");
-            url.search = new URLSearchParams({ response_type: "code", client_id: config.clientId, redirect_uri: config.redirect, scope: "", state: reusable }).toString();
-            return redirect(url.href, [cookie(config, STATE_COOKIE, reusable, Math.ceil((data.expiresAt - now) / 1000), ENDPOINT)]);
+            return authorize(config, reusable, Math.ceil((data.expiresAt - now) / 1000));
           }
         }
         await limitLogin(store, config, event, now);
         const state = opaque(config, "twitch-state-v1");
         const saved = await store.setJSON(keyFor("pending", state), { schema: 1, origin: config.origin, returnPath, createdAt: now, expiresAt: now + STATE_MS, consumed: false }, { onlyIfNew: true });
         if (!saved?.modified || typeof saved.etag !== "string") throw new AuthUnavailable();
-        const url = new URL("https://id.twitch.tv/oauth2/authorize");
-        url.search = new URLSearchParams({ response_type: "code", client_id: config.clientId, redirect_uri: config.redirect, scope: "", state }).toString();
-        return redirect(url.href, [cookie(config, STATE_COOKIE, state, STATE_MS / 1000, ENDPOINT)]);
+        return authorize(config, state, STATE_MS / 1000);
       }
       const supplied = event.queryStringParameters?.state || "", browser = readCookie(event, STATE_COOKIE);
       if (!validOpaque(config, "twitch-state-v1", supplied) || !equal(browser, supplied)) return redirect(returnError(returnPath, "expired"), [clearState]);
@@ -276,9 +283,18 @@ function createHandler(options = {}) {
       const tokenExpiresAt = identity.observedAt + identity.remaining * 1000, expiresAt = Math.min(createdAt + SESSION_MS, tokenExpiresAt);
       if (expiresAt <= createdAt) throw new AuthUnavailable();
       const session = { schema: 1, origin: config.origin, clientId: config.clientId, createdAt, expiresAt, checkedAt: createdAt, tokenExpiresAt, user: identity.user, token: encrypt(config, sessionKey, token) };
+      const previous = readCookie(event, SESSION_COOKIE);
+      if (validOpaque(config, "twitch-session-v1", previous)) await revokeSession(store, previous);
       const saved = await store.setJSON(sessionKey, session, { onlyIfNew: true });
       if (!saved?.modified || typeof saved.etag !== "string") throw new AuthUnavailable();
-      return redirect(returnSuccess(returnPath), [clearState, cookie(config, SESSION_COOKIE, sessionId, Math.floor((expiresAt - createdAt) / 1000))]);
+      const cookies = [clearState, cookie(config, SESSION_COOKIE, sessionId, Math.floor((expiresAt - createdAt) / 1000))];
+      // Strict admin cookies can be absent on Twitch's cross-site redirect.
+      // Always expire them when a different account signs in on this browser.
+      const stats = require("./stats-auth");
+      if (!stats.isTwitchOwner(identity.user)) {
+        cookies.push(...[stats.COOKIE_NAME, stats.GSC_COOKIE, stats.SMT_COOKIE].map(stats.expiredCookie));
+      }
+      return redirect(returnSuccess(returnPath), cookies);
     } catch (error) {
       if (error instanceof LoginLimited) return result(429, { ok: false, error: error.message }, { "Retry-After": String(error.retryAfter) });
       return redirect(returnError(returnPath, "failed"), [clearState]);
