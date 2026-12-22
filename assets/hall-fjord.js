@@ -14,7 +14,7 @@ const desktop = {
   // Short spans along the foot of each ledge: left x/y, right x/y.
   ledges:[[858,652,921,655],[930,667,996,671],[986,671,1058,673],
           [1059,680,1128,684],[1122,684,1185,685]],
-  reflections:[[853,648],[1036,675],[1123,688]]
+  reflections:[853,1036,1123]
 };
 const portrait = {
   width:1086, height:1448,
@@ -29,7 +29,7 @@ const portrait = {
   shore:[[0,747],[345,740],[298,793],[473,826],[453,861],[650,890],[1086,941],[1086,1070],[0,1070]],
   ledges:[[503,861,601,872],[591,871,677,879],[674,881,741,886],
           [733,889,794,895],[792,898,898,906],[883,905,962,913],[959,917,1085,932]],
-  reflections:[[297,770],[415,820],[466,844],[641,897],[903,935]]
+  reflections:[297,415,466,641,903]
 };
 const { sin, cos, PI, min, max } = Math;
 const clamp = x => min(1, max(0, x));
@@ -150,101 +150,57 @@ function banner(root, photo, outline, index) {
   };
 }
 
-// A tapered crest with a pale shoulder and a shaded underside. A single
-// hairline disappears when the portrait image shrinks to phone width.
+// Irregular broken crests catch cool skylight and warm light from the hall.
+// Cache their fine detail once, then move them up and right into the bank.
 function crest(warm) {
-  const brush=surface(144,20);
-  function taper(rgb) {
-    const light=brush.createLinearGradient(0,0,144,0);
-    for (const [at,alpha] of [[0,0],[.29,.68],[.52,1],[.72,.65],[1,0]]) {
-      light.addColorStop(at,'rgba('+rgb+','+alpha+')');
-    }
-    return light;
+  const ctx=surface(144,12);
+  const light=ctx.createLinearGradient(0,0,144,0);
+  const color=warm?'255,206,129':'174,220,248';
+  light.addColorStop(0,'rgba('+color+',0)');
+  light.addColorStop(.52,'rgba('+color+',.96)');
+  light.addColorStop(1,'rgba('+color+',0)');
+  ctx.fillStyle=light;
+  for(let x=0;x<144;x++) {
+    const y=5+1.5*sin(x*.051)+noise(x*.08,5)*1.8;
+    ctx.globalAlpha=.76+noise(x*.24,2)*.48;
+    ctx.fillRect(x,y,1,2.1);
+    ctx.globalAlpha=.29;
+    ctx.fillRect(x,y+3,1,1.5);
   }
-  const light=taper(warm?'255,206,129':'174,220,248');
-  const shade=taper('0,10,22');
-  for (let u=0;u<144;u++) {
-    const v=8+1.25*sin(u*.051)+noise(u*.055,5)*2;
-    brush.fillStyle=shade;
-    brush.globalAlpha=.7;
-    brush.fillRect(u,v+2,1,5);
-    brush.fillStyle=light;
-    brush.globalAlpha=.17;
-    brush.fillRect(u,v-4,1,8);
-    brush.globalAlpha=.65+noise(u*.085,2)*.65;
-    brush.fillRect(u,v-2,1,4);
-  }
-  return brush.canvas;
+  return ctx.canvas;
 }
-
-// The photograph is scaled to roughly a third of its width on a phone.
-// Compensate in image coordinates so the crests still travel a few visible
-// pixels. Local waves rise and settle without scrolling or resetting a sheet.
-function rippleMotion(canvas,phone,warm,phase) {
-  const width=phone?9:4.5, height=phone?4.6:2.4;
-  const duration=5600+Math.random()*1900;
-  const keys=Array.from({length:33},(_,i)=>{
-    const angle=2*PI*(i%32)/32;
-    const swell=sin(angle);
-    const dx=width*(warm ? .36 : 1)*swell;
-    const dy=height*cos(angle+.38);
-    return {
-      transform:'translate3d('+dx+'px,'+dy+'px,0) scaleX('+(1+.052*swell)+')',
-      opacity:.57-.37*cos(angle)
-    };
-  });
-  return canvas.animate(keys,{duration,delay:-phase*duration,iterations:Infinity,easing:'linear'});
-}
-
-function waterLayers(root,layout) {
-  const water=document.createElement('div');
-  if (typeof water.animate!=='function') return [];
-  const [x,y,w,h]=layout.water, phone=layout===portrait;
-  water.className='fjord-ripples';
-  const shore=layout.shore.map(([u,v])=>(u-x)+'px '+(v-y)+'px').join(',');
-  water.style.cssText='position:absolute;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px;clip-path:polygon('+shore+')';
-  root.append(water);
-  const blue=crest(false), gold=crest(true), motions=[];
-
-  // Overlap independently timed crests across the open water. The dark
-  // areas behind the giveaway amount and along the bank stay quiet.
-  const cols=phone?4:7, rows=4;
-  const cellWidth=(phone?660:w)/cols, cellHeight=(phone?218:h)/rows;
-  for (let row=0;row<rows;row++) {
-    for (let col=0;col<cols;col++) {
-      const cx=(col+.5)*cellWidth, cy=(row+.5)*cellHeight;
-      if (phone && cx>345 && cy<(cx-345)*.28+42) continue;
-      if (!phone && cx>854 && cy<64) continue;
-      const open=phone && col<2;
-      const count=open?2:1, phase=Math.random();
-      for (let group=0;group<count;group++) {
-        const ctx=layer(water,'skylight',cx-128,cy-40,256,80);
-        const strokes=open?4:5;
-        for (let i=0;i<strokes;i++) {
-          const u=128+(Math.random()-.5)*130;
-          const v=40+((i+Math.random())/strokes-.5)*cellHeight;
-          const depth=.85+.45*(cy+v-40)/h;
-          const width=46+Math.random()*76;
-          const height=(phone?22:14)*depth;
-          ctx.globalAlpha=(open ? .68 : .44)+.21*Math.random();
-          ctx.drawImage(blue,u-width/2,v-height*.4,width,height);
-        }
-        motions.push(rippleMotion(ctx.canvas,phone,false,(phase+group/count)%1));
-      }
-    }
+function waves(root, layout) {
+  const [x,y,w,h]=layout.water;
+  const ctx=layer(root,'ripples',x,y,w,h,layout===desktop ? .72 : .55);
+  ctx.scale(ctx.canvas.width/w,ctx.canvas.height/h);
+  ctx.translate(-x,-y);
+  ctx.beginPath();
+  layout.shore.forEach(([px,py])=>ctx.lineTo(px,py));
+  ctx.closePath();
+  ctx.clip();
+  const blue=crest(false), gold=crest(true);
+  const ripples=[];
+  for (let k=0;k<142;k++) {
+    const warm=k%4===0, n=Math.random();
+    const near=layout===portrait && !warm;
+    const px=warm ? layout.reflections[(k/4)%layout.reflections.length] + Math.random()*24-12 :
+      Math.random()*(near?660:w);
+    let py=y+Math.random()*(near ? 218 : h);
+    if(warm) py=y+(layout===portrait?64:38)+Math.random()*(h-70);
+    ripples.push({px,py,warm,offset:n,span:(warm?26:96)*(.45+Math.random()*1.25),
+      duration:2.9+Math.random()*3.7,depth:.62+(py-y)/h});
   }
-  for (const [anchor,start] of layout.reflections) {
-    const top=start-y, count=phone?10:7;
-    const ctx=layer(water,'firelight',anchor-36,top,72,h-top);
-    for (let i=0;i<count;i++) {
-      const u=36+Math.random()*24-12, v=(i+Math.random())/count*(h-top);
-      const width=14+Math.random()*28, height=phone?21:15;
-      ctx.globalAlpha=.72+.25*Math.random();
-      ctx.drawImage(gold,u-width/2,v-height*.4,width,height);
+  return time=>{
+    ctx.clearRect(x,y,w,h);
+    for(const d of ripples) {
+      const age=(time/d.duration+d.offset)%1;
+      const bell=sin(age*PI), width=d.span*(.5+bell*.6);
+      const cx=d.px+(age-.5)*(d.warm?17:85);
+      const cy=d.py-age*22*d.depth+1.25*sin(cx*.062+time);
+      ctx.globalAlpha=bell*bell*(d.warm ? .94 : .69)*clamp((cy-y)/19)*clamp((y+h-cy)/34);
+      ctx.drawImage(d.warm?gold:blue,cx-width*.5,cy,width,12*d.depth);
     }
-    motions.push(rippleMotion(ctx.canvas,phone,true,Math.random()));
-  }
-  return motions;
+  };
 }
 
 // A small swell runs diagonally into each rock, breaks, then drains back.
@@ -292,6 +248,7 @@ export function start(scene,reduced) {
   root.style.cssText='position:absolute;pointer-events:none;transform-origin:0 0;opacity:0;transition:opacity .65s';
   scene.append(root);
   let current, elements=[], motions=[], visible=false, id=0, last=0, next=0, elapsed=0, averageCost=2;
+  let drawWater, waterLast=0, waterElapsed=0;
   function position() {
     const layout = photo.naturalWidth===desktop.width ? desktop : portrait;
     if (photo.naturalWidth!==layout.width || photo.naturalHeight!==layout.height) {
@@ -312,12 +269,13 @@ export function start(scene,reduced) {
       ...layout.fires.map((p,i)=>brazier(root,p,i)),
       ...layout.flags.map((p,i)=>banner(root,photo,p,i))
     ];
-    motions=[...waterLayers(root,layout),...shoreWash(root,layout)];
+    drawWater=waves(root,layout);
+    motions=shoreWash(root,layout);
     current=layout;
   }
   function update() {
     cancelAnimationFrame(id);
-    last=next=0;
+    last=next=waterLast=0;
     root.hidden=!visible || reduced.matches || document.hidden;
     if (!root.hidden) {
       try { position(); } catch { dispose(); return; }
@@ -344,6 +302,13 @@ export function start(scene,reduced) {
       catch { dispose(); return; }
       if (root.style.opacity!=='1') root.style.opacity='1';
       averageCost=.92*averageCost+.08*min(40,performance.now()-start);
+    }
+    // Keep the first version's water timing separate from the fire and flag budget.
+    if (!waterLast || now-waterLast>=1000/fps-1) {
+      waterElapsed+=waterLast ? min(.09,(now-waterLast)/1000) : 0;
+      waterLast=now;
+      try { drawWater(waterElapsed); }
+      catch { dispose(); return; }
     }
     id=requestAnimationFrame(tick);
   }

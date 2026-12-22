@@ -224,11 +224,13 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
     },
     getContext(){return {canvas:this,createImageData:makePixels,getImageData:(x,y,w,h)=>makePixels(w,h),
       createRadialGradient:()=>gradient,createLinearGradient:()=>gradient,putImageData(){paints++;},
-      drawImage(){
-        if (['fjord-skylight','fjord-firelight'].includes(this.canvas.className)) {
-          waterDraws.set(this.canvas,(waterDraws.get(this.canvas)||0)+1);
-        }
-      },clearRect(){},fillRect(){},beginPath(){},closePath(){},lineTo(){},clip(){},translate(){},scale(){}};}
+      drawImage(brush,x,y,w,h){
+        if (this.canvas.className!=='fjord-ripples') return;
+        assert.ok([x,y,w,h,this.globalAlpha].every(Number.isFinite));
+        const draws=waterDraws.get(this.canvas)||[];
+        draws.push([x,y,w,h,this.globalAlpha]);
+        waterDraws.set(this.canvas,draws);
+      },clearRect(){},fillRect(){},beginPath(){},closePath(){},lineTo(){},clip(){this.canvas.clipped=true;},translate(){},scale(){}};}
   })};
   const start=vm.runInNewContext(animation.replace('export function start','function start')+'\nstart;',{
     document:doc,getComputedStyle:()=>({objectPosition:position}),performance:{now:()=>0},
@@ -261,69 +263,40 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
     }
     return wash.children.map(strip=>strip.motion);
   }
-  function checkWater(w,h) {
+  function checkWater(w,h,density) {
     const water=root.children.find(n=>n.className==='fjord-ripples');
-    assert.match(water.style.cssText,/clip-path:polygon/);
-    const lights=water.children.filter(c=>c.className==='fjord-firelight');
-    const sky=water.children.filter(c=>c.className==='fjord-skylight');
-    assert.equal(lights.length,w===1086?5:3);
-    assert.ok(sky.length>4);
-    for (const patch of water.children) {
-      const {keys,options}=patch.motion;
-      assert.ok(waterDraws.get(patch)>0);
-      assert.ok(patch.width<=256 && patch.height<h,'each ripple is local');
-      assert.equal(options.iterations,Infinity);
-      assert.ok(options.duration>=5500 && options.duration<=8000);
-      assert.ok(options.delay<=0 && options.delay>=-options.duration);
-      assert.deepEqual(keys[0],keys.at(-1),'each ripple returns to the same position and light level');
-      const phone=w===1086, screenScale=phone?375/w:.75;
-      const samples=keys.map(frame=>{
-        assert.ok(frame.opacity>0 && frame.opacity<1);
-        const parts=frame.transform.match(/^translate3d\(([^,]+)px,([^,]+)px,0\) scaleX\(([^)]+)\)$/);
-        assert.ok(parts);
-        const [,dx,dy,scale]=parts.map(Number);
-        const edge=Math.abs(dx)+Math.abs(scale-1)*patch.width/2;
-        assert.ok(edge*screenScale<9,'crests stay near their anchor');
-        return [dx*screenScale,dy*screenScale];
-      });
-      const travel=axis=>{
-        const points=samples.map(point=>point[axis]);
-        return Math.max(...points)-Math.min(...points);
-      };
-      assert.ok(travel(1)>2.5 && travel(1)<4.5,'crests lift visibly at normal zoom');
-      if (patch.className==='fjord-skylight') {
-        assert.ok(travel(0)>5 && travel(0)<8,'short, visible ripples in open water');
-      } else {
-        assert.ok(travel(0)<3,'reflections stay beneath the lights');
-      }
-      const stepSeconds=options.duration/1000/(samples.length-1);
-      for (let i=1;i<samples.length;i++) {
-        const [x,y]=samples[i], [prevX,prevY]=samples[i-1];
-        assert.ok(Math.hypot(x-prevX,y-prevY)/stepSeconds<4.5,'no sudden or rapid drift');
-      }
-    }
-    return water.children.map(sheet=>sheet.motion);
+    assert.equal(water.width,Math.round(w*density));
+    assert.equal(water.height,Math.round(h*density));
+    assert.equal(water.children.length,0);
+    assert.ok(water.clipped);
+    return water;
   }
-  const desktop=[...checkWash(5,850,642,1186,700),...checkWater(1180,192)];
-  const desktopDraws=new Map(waterDraws);
+  const desktop=checkWash(5,850,642,1186,700);
+  const wide=checkWater(1180,192,.72);
   assert.equal(root.children.filter(n=>n.className==='fjord-flame').length,4);
   assert.equal(root.children.filter(n=>n.className==='fjord-banner').length,2);
   assert.equal(root.children.filter(n=>n.className==='fjord-ripples').length,1);
   assert.ok(Math.abs(parseFloat(root.style.left)-(width-2023*height/777)*.64)<.001);
-  step(10);step(26);step(44);
+  step(10);step(26);
+  assert.equal(waterDraws.get(wide).length,142);
+  step(44);
+  const draws=waterDraws.get(wide);
+  assert.equal(draws.length,284);
+  assert.notDeepEqual(draws.slice(0,142),draws.slice(142));
   assert.equal(paints,12);
   width=1366;resize();events.load();
-  assert.deepEqual(waterDraws,desktopDraws,'desktop water stays cached during fire frames and resizing');
+  assert.equal(checkWater(1180,192,.72),wide);
   width=375;height=500;position='50% 50%';
   photo.naturalWidth=1086;photo.naturalHeight=1448;resize();events.load();
   assert.ok(desktop.every(wave=>wave.playState==='idle'));
-  const portrait=[...checkWash(7,500,850,1086,955),...checkWater(1086,330)];
+  const portrait=checkWash(7,500,850,1086,955);
+  const water=checkWater(1086,330,.55);
   assert.ok(Math.abs(parseFloat(root.style.left))<.001);
   assert.equal(frames.size,1);
   step(75);
   assert.equal(paints,18);
-  const water=root.children.find(n=>n.className==='fjord-ripples');
-  const initialDraws=new Map(waterDraws);
+  const mobileDraws=waterDraws.get(water);
+  assert.equal(mobileDraws.length,142);
   for(const w of [320,390,430,640]){
     width=w;height=w*4/3;resize();
     step(w*2);step(w*2+8);step(w*2+34);
@@ -339,13 +312,15 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
     assert.ok(portrait.every(wave=>wave.playState==='running'));
   }
   step(5000);
-  assert.deepEqual(waterDraws,initialDraws,'mobile water must not repaint with the fire loop');
+  assert.equal(mobileDraws.length,142*10);
+  assert.notDeepEqual(mobileDraws.slice(0,142),mobileDraws.slice(-142));
+  assert.equal(draws.length,284,'old canvas stays stopped after a layout switch');
   photo.naturalWidth=2023;photo.naturalHeight=777;events.load();
   assert.ok(portrait.every(wave=>wave.playState==='idle'));
   checkWash(5,850,642,1186,700);
-  const returning=checkWater(1180,192);
+  const returning=checkWater(1180,192,.72);
   photo.naturalWidth=400;events.load();
   assert.equal(frames.size,0);
   assert.equal(root.hidden,true);
-  assert.ok(returning.every(wave=>wave.playState==='paused'));
+  assert.equal(waterDraws.has(returning),false);
 });
