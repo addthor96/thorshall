@@ -17,9 +17,9 @@ function renderAdminPage() {
   <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
   <link rel="stylesheet" href="/assets/partner-dashboard.css">
   <link rel="stylesheet" href="/assets/admin.css?v=20261222-stable">
-  <link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-hall2">
+  <link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-nav3">
   <link rel="stylesheet" href="/assets/hall-profile.css?v=20261222-pair">
-  <script defer src="/assets/hall-nav.js?v=20261222-hall2"></script>
+  <script defer src="/assets/hall-nav.js?v=20261222-nav3"></script>
   <script defer src="/assets/hall-profile.js?v=20261222-hall2"></script>
   <script src="/assets/admin.js?v=20261222-stable" defer></script>
   <script src="/assets/rainbet-tips.js?v=20261221-paste2" defer></script>

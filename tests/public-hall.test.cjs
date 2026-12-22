@@ -94,7 +94,7 @@ test('public pages have the current accessible shared header and footer', () => 
   for(const page of pages) {
     const s = read(page+'.html');
     assert.equal(s,render(s,page),page+' needs node netlify/lib/render-hall.cjs');
-    for(const id of ['th-head','th-foot','th-toggle','th-links','th-channel','th-login','th-account','th-user-id','th-admin','th-logout','th-social']) {
+    for(const id of ['th-head','th-foot','th-links','th-channel','th-login','th-account','th-user-name','th-user-id','th-admin','th-logout','th-social']) {
       assert.equal(s.split('id="'+id+'"').length,2,page+' '+id);
     }
     assert.equal(s.split('/assets/hall-nav.js').length,2);
@@ -103,6 +103,11 @@ test('public pages have the current accessible shared header and footer', () => 
     assert.doesNotMatch(s, /href="\/(creators|managers)"/);
     assert.ok(s.includes("/assets/hall-profile.js"));
     assert.match(s,/<a id="th-channel" data-status="unknown"/);
+    assert.doesNotMatch(s,/id="th-toggle"/);
+    const nav=s.split('id="th-links"')[1].split('</nav>')[0];
+    assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(m=>m[1]),['/','/leaderboard','/bonus-hunt','/contact']);
+    const login=s.split('id="th-login"')[1].split('</a>')[0];
+    assert.match(login,/<svg .*?aria-hidden="true".*?<\/svg><span>(Sign in with Twitch|Skrá inn með Twitch)<\/span>/);
     const social=s.split('id="th-social">')[1].split('</nav>')[0];
     for (const label of ['Twitch','YouTube','Instagram']) assert.ok(social.includes('aria-label="'+label+'"'));
   }

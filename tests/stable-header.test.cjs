@@ -11,7 +11,7 @@ function openTab(storage=new Map(),search="",pathname="/",hash="") {
   class Node {
     constructor(){this.dataset={};this.events={};this.hidden=false;this.classList={add(){},toggle(){},contains(){return false}}}
     querySelector(q){return elements[q]??=new Node()}
-    querySelectorAll(){return []}
+    querySelectorAll(q){return q==='details'?[account]:[]}
     addEventListener(type,fn){this.events[type]=fn}
     setAttribute(k,v){this[k]=v}
     removeAttribute(k){delete this[k]}
@@ -42,11 +42,23 @@ function openTab(storage=new Map(),search="",pathname="/",hash="") {
   return {admin,account,login,el,reply,pending,location,switchTab,events,doc,win,leave:()=>win.events.pagehide()};
 }
 
-test('the mobile menu hands keyboard focus to the first navigation link',()=>{
+test('Escape closes the account menu and returns focus to its icon',()=>{
   const tab=openTab();
-  tab.el('#th-toggle').events.click({detail:0});
-  assert.equal(tab.doc.activeElement,tab.el('#th-links').querySelector('a'));
-  assert.equal(tab.el('#th-toggle')['aria-expanded'],'true');
+  tab.account.open=true;
+  tab.doc.events.keydown({key:'Escape'});
+  assert.equal(tab.account.open,false);
+  assert.equal(tab.doc.activeElement,tab.el('summary'));
+});
+
+test('phone account menu shows the full Twitch name and clears it at logout',async()=>{
+  const tab=openTab(),login='a'.repeat(25);
+  await tab.reply('action=session',{ok:true,configured:true,user:{id:'421',login}});
+  assert.equal(tab.el('#th-user-name').textContent,login);
+  assert.equal(tab.el('summary span').textContent,login);
+  tab.el('#th-logout').events.click();
+  await tab.reply('action=logout',{ok:true});
+  assert.equal(tab.el('#th-user-name').textContent,'');
+  assert.equal(tab.login.hidden,false);
 });
 
 test('Twitch login follows the selected hunt and ignores unrecognised fragments',()=>{

@@ -25,7 +25,6 @@ const icons = {
   YouTube:'<path fill="currentColor" fill-rule="evenodd" d="M23 7.3a3.5 3.5 0 0 0-2.4-2.5C18.4 4.2 12 4.2 12 4.2s-6.4 0-8.6.6A3.5 3.5 0 0 0 1 7.3C.5 9.2.5 12 .5 12s0 2.8.5 4.7a3.5 3.5 0 0 0 2.4 2.5c2.2.6 8.6.6 8.6.6s6.4 0 8.6-.6a3.5 3.5 0 0 0 2.4-2.5c.5-1.9.5-4.7.5-4.7s0-2.8-.5-4.7ZM10 8.5v7l6-3.5z"/>',
   Instagram:'<g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/></g><circle cx="17.5" cy="6.8" r="1.2" fill="currentColor"/>',
   chevron:'<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
-  menu:'<path d="M3 5.5h18M3 12h18M3 18.5h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   user:'<g fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-8 16-8 16 0"/></g>'
 };
 const svg = key => '<svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24">'+icons[key]+'</svg>';
@@ -54,13 +53,12 @@ function header(page) {
     '<nav id="th-links" aria-label="'+label('Main navigation','Aðalvalmynd')+'">'+primary.join('')+'</nav>'+
     '<div class="th-right">'+
     '<a id="th-channel" data-status="unknown" href="'+twitch+'" target="_blank" rel="noopener noreferrer" title="4ddthor · Twitch"><i aria-hidden="true"></i><span>Twitch</span></a>'+
-    '<a class="th-auth" href="'+logIn+'" id="th-login">'+svg('Twitch')+'<span>'+label('Sign in with Twitch','Skrá inn með Twitch')+'</span></a>'+
+    '<a class="th-auth" href="'+logIn+'" id="th-login" title="'+label('Sign in with Twitch','Skrá inn með Twitch')+'">'+svg('Twitch')+'<span>'+label('Sign in with Twitch','Skrá inn með Twitch')+'</span></a>'+
     '<details id="th-account" hidden><summary>'+svg('user')+'<span></span>'+svg('chevron')+'</summary><div class="th-list">'+
-    '<span id="th-user-id" hidden></span>'+
+    '<span id="th-user-name"></span><span id="th-user-id" hidden></span>'+
     link('/bonus-hunt',label('My predictions','Spárnar mínar'))+'<button type="button" id="th-logout">'+label('Sign out','Skrá út')+'</button><small role="status"></small></div></details>'+
     '<button type="button" id="th-admin"'+(page==='admin'?'':' hidden')+'>'+label('Admin','Umsjón')+'</button>'+
     '<span id="th-owner-notice" class="th-owner-notice" hidden role="status"></span>'+
-    '<button type="button" id="th-toggle" aria-expanded="false" aria-label="'+label('Menu','Valmynd')+'" aria-controls="th-links">'+svg('menu')+'</button>'+
     '</div></div></header>';
 }
 

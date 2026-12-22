@@ -4,47 +4,23 @@
   if (!bar) return;
   const icelandic = bar.lang === 'is';
   const t = (en, is) => icelandic ? is : en;
-  const nav = bar.querySelector('#th-links');
-  const toggle = bar.querySelector('#th-toggle');
   const menus = [...bar.querySelectorAll('details')];
   const closeMenus = except => menus.forEach(menu => { if (except !== menu) menu.open = false; });
-  const mobile = window.matchMedia('(max-width: 1010px)');
-  function expand(open) {
-    closeMenus();
-    bar.classList.toggle('th-expanded',open);
-    toggle.setAttribute('aria-expanded',String(open));
-  }
-  toggle.addEventListener('click', event => {
-    const open=!bar.classList.contains('th-expanded');
-    expand(open);
-    // On mobile the menu is drawn after the toggle, but comes first in the DOM.
-    if(open && event.detail===0)nav.querySelector('a')?.focus();
-  });
-  bar.classList.add('th-js');
-  mobile.addEventListener?.('change',()=>expand(false));
   for (const menu of menus) {
     menu.addEventListener('toggle', () => {
-      if (!menu.open) return;
-      if (!nav.contains(menu)) {
-        bar.classList.remove('th-expanded');
-        toggle.setAttribute('aria-expanded','false');
-      }
-      closeMenus(menu);
+      if (menu.open) closeMenus(menu);
     });
   }
   document.addEventListener('click', e => {
-    if (!bar.contains(e.target) || e.target.closest('a')) expand(false);
-    else if (!e.target.closest('details')) closeMenus();
+    if (!bar.contains(e.target) || e.target.closest('a') || !e.target.closest('details')) closeMenus();
   });
   document.addEventListener('focusin', e => {
-    if (!bar.contains(e.target)) expand(false);
-    else menus.forEach(m=>{ if(!m.contains(e.target)) m.open=false; });
+    menus.forEach(m=>{ if(!m.contains(e.target)) m.open=false; });
   });
   document.addEventListener('keydown', event => {
     if(event.key!=='Escape')return;
     const open = menus.find(m=>m.open);
     if(open){open.open=false;open.querySelector('summary').focus();}
-    else if(bar.classList.contains('th-expanded')){expand(false);toggle.focus();}
   });
   // Use fixed first-party login destinations, never a user-supplied URL.
   const auth = '/.netlify/functions/hunt-twitch';
@@ -64,6 +40,7 @@
   const channel = bar.querySelector('#th-channel');
   const login = bar.querySelector('#th-login');
   const account = bar.querySelector('#th-account');
+  const accountName = account.querySelector('#th-user-name');
   const userId = account.querySelector('#th-user-id');
   const admin = bar.querySelector('#th-admin');
   const notice = bar.querySelector('#th-owner-notice');
@@ -131,6 +108,7 @@
     account.hidden=true;
     account.open=false;
     account.querySelector('summary span').textContent='';
+    if(accountName)accountName.textContent='';
     info.textContent='';
     login.hidden=false;
     loginConfigured=enabled;
@@ -174,6 +152,7 @@
     account.hidden=false;
     const label=account.querySelector('summary span');
     if(label.textContent!==name)label.textContent=name;
+    if(accountName && accountName.textContent!==name)accountName.textContent=name;
     account.querySelector('summary').title=name;
   }
   // Carry the display across exactly one same-tab navigation. No ID, cookie,
@@ -324,7 +303,7 @@
   function pause(){
     ++liveSeq; ++authSeq;
     clearTimeout(sessionTimer); clearTimeout(streamTimer);
-    expand(false);
+    closeMenus();
   }
   function resume(){
     if(document.hidden || !/^https?:$/.test(location.protocol))return;

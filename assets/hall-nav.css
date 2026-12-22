@@ -14,7 +14,7 @@
 #th-head::before,#th-head::after,#th-foot::before,#th-foot::after,#th-head a::before,#th-head a::after,#th-foot a::before,#th-foot a::after,#th-head summary::after,#th-head summary::before{content:none}
 #th-head {z-index:110; border-bottom:1px solid var(--th-edge);background:linear-gradient(120deg,#10141b,#0a0e14 60%)}
 #th-head .th-bar,#th-foot .th-foot-in {margin:auto; width:var(--th-page)}
-#th-head .th-bar,#th-head .th-brand,#th-links,#th-head .th-group,#th-head .th-right,#th-head #th-channel,#th-head .th-auth,#th-head #th-account summary,#th-head #th-toggle{display:flex;align-items:center}
+#th-head .th-bar,#th-head .th-brand,#th-links,#th-head .th-group,#th-head .th-right,#th-head #th-channel,#th-head .th-auth,#th-head #th-account summary{display:flex;align-items:center}
 #th-head .th-bar {height:84px;gap:clamp(24px,4.4vw,84px)}
 #th-head .th-brand {gap:14px;flex:none;}
 #th-head .th-brand img {display:block;width:54px;height:54px;object-fit:contain;filter:drop-shadow(0 2px 9px #d18b2524)}
@@ -50,7 +50,7 @@
 #th-head #th-account summary {min-width:0;background:#211b32;border-color:#654895}
 #th-head #th-account summary span {overflow:hidden;text-overflow:ellipsis;max-width:10ch}
 #th-head #th-account .th-list{right:0;left:auto}
-#th-head #th-toggle {display:none}
+#th-head #th-user-name {display:none}
 #th-foot {border-top:1px solid var(--th-edge);background:#090d12;color:#bdc3cd;margin-top:auto;}
 #th-foot .th-foot-top,#th-foot nav,#th-foot #th-social a,#th-foot .th-notices {display:flex;align-items:center}
 #th-foot .th-foot-top {padding:22px 0;justify-content:space-between;gap:18px}
@@ -68,35 +68,7 @@
  #th-head #th-links {gap:16px;font-size:14px}
  #th-head,#th-foot {--th-page:93%}
 }
-@media(max-width:1010px) {
- #th-head .th-bar {height:auto;min-height:72px;flex-wrap:wrap;gap:0;padding:5px 0}
- #th-head #th-links {width:100%;order:3;height:auto;flex-direction:column;gap:0;align-items:stretch;font-size:16px;padding:12px 0}
- #th-head.th-js:not(.th-expanded) #th-links {display:none}
- #th-head.th-js #th-toggle {display:flex;justify-content:center;height:44px;width:40px}
- #th-head #th-toggle svg {width:24px;height:24px}
- #th-head .th-group {display:block;position:relative}
- #th-head .th-group>a,#th-head #th-links>a {min-height:46px;height:auto;padding-left:8px}
- #th-head #th-links a::after {display:none}
- #th-head .th-group details {position:static}
- #th-head .th-group summary {position:absolute;right:0;top:0;width:52px;height:46px}
- #th-head .th-group summary svg {width:22px;height:22px}
- #th-head .th-group .th-list {position:static;background:#ffffff06;box-shadow:none;border:0}
-}
-@media(max-width:660px) {
- #th-head .th-brand span {display:none}
- #th-head .th-brand img {height:44px;width:44px}
- #th-head .th-right {gap:clamp(6px,2.7vw,14px)}
- #th-head .th-bar {min-height:66px}
- #th-head .th-auth,#th-head #th-account summary {padding:0 11px;gap:6px;min-width:0;height:40px;font-size:13px}
- #th-head #th-channel {font-size:12px;gap:6px}
- #th-head #th-channel i{width:7px;height:7px}
- #th-head.th-js #th-toggle{width:32px}
- #th-head #th-account .th-list{right:-36px}
-}
 @media(max-width:375px){
- #th-head .th-brand img {width:40px;height:44px}
- #th-head .th-auth,#th-head #th-account summary {padding:0 7px;font-size:12px}
- #th-head .th-right{gap:7px}
  #th-foot #th-social a {width:34px;height:34px}
 }
 @media(prefers-reduced-motion: reduce){#th-head *,#th-foot *{transition:none!important}}
@@ -120,10 +92,6 @@ body[data-hall-page] .th-sub-links a:hover,.th-relations a:hover,body[data-hall-
 .th-roles strong {display:flex;justify-content:space-between;color:#f0ca86;font:bold 20px Georgia,serif;margin-bottom:6px}
 @media(max-width:560px){.th-roles{grid-template-columns:1fr}.th-roles a{padding:12px 16px}}
 .th-compare{overflow-x:auto;max-width:100%;overscroll-behavior-inline:contain}
-@media(max-width:359px){
- #th-head[lang="is"] .th-auth svg{display:none}
- #th-head[lang="is"] #th-channel {font-size:11px}
-}
 body[data-hall-page]:not(:is([data-hall-page="gsc-dashboard"],[data-hall-page="admin"],[data-hall-page="index"],[data-hall-page="leaderboard"],[data-hall-page="bonus-hunt"],[data-hall-page="sports"],[data-hall-page="test"],[data-hall-page="is"])) {
   --p:#141c26;--p2:#0f151d;--panel:#121a25;--panel2:#131b25;--muted:#bec6d0;
   background:#0a0e14 radial-gradient(ellipse at 60% 0,#1b2939,transparent 960px) no-repeat;
@@ -146,8 +114,7 @@ body[data-hall-page="info"] .wrap .hero h1 {font-size:clamp(34px,4vw,55px)}
 #th-head #th-admin:hover,#th-head #th-admin[aria-current=page]{background:#f1c47b;color:#15100b;border-color:#f9dca1}
 #th-head #th-admin[aria-busy]{cursor:wait;opacity:.62}
 #th-head .th-owner-notice{position:absolute;top:100%;right:3%;color:#ffe4b3;background:#171820;border:1px solid #ae8545;border-radius:8px;padding:10px 15px;font-size:14px}
-/* Navigation geometry depends only on viewport width. Account and login are
-   the same grid cell. Admin never changes its neighbours or the mobile menu. */
+/* Sign-in and account share a slot. Keep space for the owner on desktop. */
 html:has(#th-head) {scrollbar-gutter:stable}
 #th-head .th-right {
   --status:70px; --account:192px; --owner:78px;
@@ -162,7 +129,6 @@ html:has(#th-head) {scrollbar-gutter:stable}
 #th-head #th-login:hover,#th-head #th-account summary:hover,#th-head #th-account[open] summary {background:#884ce2;color:white}
 #th-head #th-account summary span {min-width:0;max-width:none;white-space:nowrap;text-overflow:ellipsis}
 #th-head #th-admin {grid-area:1/3;padding:0;width:100%;height:43px;min-height:0}
-#th-head #th-toggle {grid-area:1/4}
 @media(max-width:1260px) and (min-width:1011px) {
  #th-head {--th-page:94%}
  #th-head .th-bar {gap:18px}
@@ -174,34 +140,55 @@ html:has(#th-head) {scrollbar-gutter:stable}
  #th-head .th-brand span {font-size:16px}
  #th-head #th-links {gap:14px}
 }
+/* Keep navigation in view and leave room above in-page destinations. */
 @media(max-width:1010px) {
- #th-head .th-right {grid-template-columns:var(--status) var(--account) var(--owner) 40px}
+ html:has(#th-head) {scroll-padding-top:74px}
+ #th-head {position:sticky;top:0;box-shadow:0 4px 16px #03070c38}
+ #th-head .th-bar {height:66px;gap:16px}
+ #th-head .th-brand {gap:8px}
+ #th-head .th-brand img {width:44px;height:44px}
+ #th-head .th-brand span {font-size:16px}
+ #th-head #th-links {flex:1;gap:0}
+ #th-head #th-links>a {flex:1 0 auto;justify-content:center;min-width:44px}
+ #th-head #th-links>a[aria-current]::after,#th-head #th-links>a.th-here::after {inset-inline:8px}
+ #th-head .th-right {grid-template-columns:auto 66px 44px;gap:10px}
+ #th-head #th-admin {grid-area:1/1;width:64px;font-size:13px;height:40px}
+ #th-head #th-channel {grid-area:1/2;font-size:12px;gap:7px}
+ #th-head #th-channel i {width:7px;height:7px}
+ #th-head #th-login,#th-head #th-account {grid-area:1/3}
+ #th-head #th-login,#th-head #th-account summary {height:44px;padding:0;gap:0;border-radius:11px}
+ #th-head #th-login svg,#th-head #th-account summary svg:first-child {width:24px;height:24px}
+ #th-head #th-account summary svg:last-child {display:none}
+ /* Keep the current label available to assistive technology, even while checking Twitch. */
+ #th-head #th-login span,#th-head #th-account summary span {
+   position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap
+ }
+ #th-head #th-account .th-list {max-width:calc(100vw - 32px);max-height:calc(100dvh - 80px);overflow:auto}
+ #th-head #th-user-name {display:block;overflow-wrap:anywhere;color:var(--th-gold);font-weight:650;padding:8px 13px 0}
 }
-@media(max-width:700px) {
+@media(min-width:611px) and (max-width:820px) {
  #th-head .th-brand span {display:none}
- #th-head .th-right {--account:174px;--owner:67px;gap:8px;grid-template-columns:var(--status) var(--account) var(--owner) 32px}
- #th-head #th-login,#th-head #th-account summary,#th-head #th-admin {font-size:13px;padding-inline:5px;gap:6px;height:40px}
- #th-head.th-js #th-toggle {width:32px}
 }
-@media(max-width:465px) {
- #th-head .th-right {--status:18px;--owner:60px;gap:6px;--account:clamp(128px,43vw,174px)}
- #th-head #th-channel span {display:none}
- #th-head #th-login,#th-head #th-account summary,#th-head #th-admin {font-size:12px;gap:4px}
- #th-head #th-account summary svg:first-child {display:none}
- #th-head #th-account .th-list {right:-84px}
+@media(max-width:610px) {
+ html:has(#th-head) {scroll-padding-top:108px}
+ #th-head .th-bar {
+   display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:56px 45px;gap:0;height:auto
+ }
+ #th-head .th-brand {justify-self:start}
+ #th-head .th-brand img {width:40px;height:40px}
+ #th-head .th-right {grid-area:1/2;gap:8px}
+ #th-head #th-links {
+   grid-area:2/1/3/-1;border-top:1px solid #e1c39124;font-size:clamp(12px,3.65vw,15px)
+ }
+ #th-head #th-links>a:focus-visible {outline-offset:-3px}
 }
-@media(max-width:395px) {
- #th-head #th-login svg {display:none}
+@media(max-width:415px) {
+ #th-head .th-brand span {font-size:clamp(13px,4vw,16px)}
+ #th-head:has(#th-admin:not([hidden])) .th-brand span {display:none}
 }
-@media(max-width:365px) {
- #th-head .th-brand img {width:31px;height:36px}
- #th-head .th-right {--owner:52px;--status:12px;--account:130px;gap:4px}
- #th-head #th-login,#th-head #th-admin {font-size:11.5px;padding-inline:2px}
-}
-@media(max-width:308px) {
- #th-head .th-right {--account:108px;--owner:48px;gap:3px}
- #th-head #th-channel {display:none}
- #th-head #th-login {white-space:normal;text-align:center}
+@media(max-width:309px) {
+ #th-head .th-brand span {display:none}
+ #th-head #th-links {font-size:11px}
 }
 
 #th-head .th-owner-notice {max-width:min(370px,94vw);white-space:normal;text-align:left;z-index:12;box-shadow:0 10px 25px #06091288}
