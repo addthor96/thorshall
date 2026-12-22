@@ -275,7 +275,7 @@
     nodes.submit = element('button', 'prediction-submit', 'Submit prediction'); nodes.submit.type = 'submit';
     nodes.cancel = element('button', 'prediction-cancel', 'Cancel'); nodes.cancel.type = 'button'; nodes.cancel.hidden = true;
     var formActions = element('div', 'prediction-form-actions'); append(formActions, nodes.submit, nodes.cancel);
-    var rules = element('p', 'prediction-rules', 'One prediction per Twitch account. Your Twitch name and guess are public. Your Rainbet username is required and visible only to you and the admin. Free to enter.');
+    var rules = element('p', 'prediction-rules', 'One free prediction per Twitch account. Your Twitch name and guess are public. Your Rainbet username and ID are required and visible only to you and the admin.');
     rules.id = 'prediction-rules'; nodes.form.setAttribute('aria-describedby', rules.id);
     append(nodes.form, amount.wrapper, hidden, formActions, rules);
     nodes.mine = element('div', 'prediction-mine'); nodes.mine.hidden = true;

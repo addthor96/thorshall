@@ -268,8 +268,8 @@ function createHandler({ connectHunts, connectPredictions, now = () => new Date(
       if (!priorRequest && (!accepting(current.record, current.hunt, ledger) || windowFor(current.record, huntId).id !== operation.windowId)) throw new PredictionError(409, "Predictions changed or closed for this hunt. Refresh before saving.");
       // The first submitted details stay with this hunt even when the member
       // later changes their profile. Never include them in public projections.
-      const rainbet = priorRequest ? null : await readProfile(predictionStore, auth.viewer.id);
-      if (!priorRequest && !rainbet) return json(422, { ok: false, needsProfile: true, error: "Add your Rainbet username to your profile before predicting." });
+      const rainbet = await readProfile(predictionStore, auth.viewer.id);
+      if (!rainbet?.id) return json(422, { ok: false, needsProfile: true, error: "Enter your Rainbet username and ID to predict." });
       const ip = typeof event.clientIp === "string" && event.clientIp.length < 100 ? event.clientIp : "unavailable";
       const ipHash = hmac(secret, "prediction-ip-v1:" + at.toISOString().slice(0, 10) + ":" + ip);
       let duplicate = false, editing = false;

@@ -28,8 +28,21 @@ test('home keeps the fjord, a short giveaway label and the Twitch link below rew
   assert.match(home,/Total given away/i);
   assert.doesNotMatch(home,/Partnership preview|Given away to the community|Community rewards/i);
   assert.ok(home.includes('/img/thors-hall-fjord.webp'));
+  assert.doesNotMatch(home.split('<!--hall:footer-->')[0], /th-affiliate|18\+|Affiliate link/i);
+  assert.match(home, /class="th-landscape" aria-hidden="true"/);
+  assert.match(read('assets/hall-home.css'), /prefers-reduced-motion:no-preference/);
   assert.ok(home.includes('<!--rewards-->'));
   assert.ok(home.indexOf('Watch on Twitch')>home.indexOf('<!--rewards-->'));
+});
+test('the compact Twitch profile requires a Rainbet username and ID',()=>{
+  const js = read('assets/hall-profile.js');
+  assert.match(js,/Twitch &middot; <bdi>.*?<\/bdi> &middot; Rainbet/);
+  assert.match(js,/textContent = '@' \+ result\.login/);
+  for (const field of ['rainbetName','rainbetId']) {
+    assert.match(js,new RegExp('<input name="'+field+'"[^>]* required'));
+  }
+  assert.doesNotMatch(js,/\(optional\)|ready to make predictions|hp-privacy|Only you and the Hall admin/);
+  assert.doesNotMatch(read('privacy.html'),/Rainbet ID is optional/);
 });
 test('public pages have the current accessible shared header and footer', () => {
   for(const page of pages) {

@@ -7,11 +7,9 @@
 #hall-profile::backdrop {background:#06080cbe;backdrop-filter:blur(5px)}
 #hall-profile * {box-sizing:border-box}
 #hall-profile form {display:block;background:none;border:0;padding:clamp(18px,5vw,30px);margin:0}
-#hall-profile small {font-size:13px;color:#f2ce8f;overflow-wrap:anywhere}
-#hall-profile h2 {font:bold 28px/1.25 Georgia,serif;color:#fff3dd;letter-spacing:0;text-transform:none;margin:5px 0}
-#hall-profile p {color:#c3c8d1;letter-spacing:0;font:inherit;font-size:14px;margin:10px 0}
+#hall-profile h2 {font:600 clamp(17px,4.7vw,22px)/1.4 Georgia,serif;color:#fff3dd;letter-spacing:0;text-transform:none;margin:0 0 20px;overflow-wrap:anywhere;text-wrap:balance}
+#hall-profile h2 bdi {color:#f4c77e;font:600 .87em/1.4 "Segoe UI",Arial,sans-serif}
 #hall-profile label {display:block;margin:17px 0;font:600 14px/1.4 "Segoe UI",Arial,sans-serif;color:#f4efe5}
-#hall-profile label span {color:#b9bfc9;font-weight:400}
 #hall-profile input {display:block;background:#0a0e14;color:#fff;border:1px solid #474a51;padding:10px 12px;width:100%;margin-top:6px;font:400 16px/1.4 "Segoe UI",Arial,sans-serif;border-radius:8px}
 #hall-profile :focus-visible {outline:2px solid #f3c77c;outline-offset:3px}
 #hall-profile .hp-status {color:#f8cc88;font-size:14px}
@@ -22,4 +20,3 @@
 #hall-profile button:disabled {opacity:.5;cursor:default}
 #hall-profile button:hover:not(:disabled) {filter:brightness(1.1)}
 
-.hp-privacy{color:inherit;text-decoration:underline}

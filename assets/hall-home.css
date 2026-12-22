@@ -318,18 +318,18 @@ button:focus-visible {outline:3px solid var(--gold);outline-offset:5px}
 /* The scene is sized to the mast and hero, independently of the rewards below it. */
 #hall-main{overflow:clip;background:linear-gradient(180deg,#060d16,#0a1320 65%,#070c14)}
 #hall-main::after{opacity:.035}
-.th-scene picture,.th-scene::before{
+.th-landscape,.th-scene::before{
   position:absolute;inset:clamp(57px,4.9vw,89px) 0 auto;width:100%;height:clamp(462px,45vw,850px);
   mask-image:linear-gradient(to bottom,transparent,#000 13%,#000 66%,transparent 100%);
 }
-.th-scene picture{z-index:-3}
+.th-landscape{z-index:-3;pointer-events:none;overflow:hidden}
 .th-scene picture img{width:100%;height:100%;object-fit:cover;object-position:64% 27%;display:block}
 .th-scene::before{content:"";z-index:-2;background:
   radial-gradient(ellipse 27% 45% at 50% 37%,#030b18ab,transparent 95%),
   linear-gradient(180deg,#050c1788,transparent 26%,transparent 55%,#050c1677 72%,#050c16cb 97%),
   linear-gradient(90deg,#030b1535,transparent 55%)}
 @media(min-width:641px) and (max-width:900px){
-  .th-scene picture,.th-scene::before{top:64px;height:clamp(382px,52vw,435px)}
+  .th-landscape,.th-scene::before{top:64px;height:clamp(382px,52vw,435px)}
   .th-scene picture img{object-position:66% 32%}
 }
 @media(min-width:641px) and (max-width:760px){
@@ -337,7 +337,7 @@ button:focus-visible {outline:3px solid var(--gold);outline-offset:5px}
   .th-scene::before{background:radial-gradient(ellipse 28% 47% at 50% 47%,#020a16b8,transparent),linear-gradient(transparent 51%,#060d16cc 89%)}
 }
 @media(max-width:640px){
-  .th-scene picture,.th-scene::before{top:calc(83px - 27vw);height:133.33vw;mask-image:linear-gradient(to bottom,#000 77%,transparent)}
+  .th-landscape,.th-scene::before{top:calc(83px - 27vw);height:133.33vw;mask-image:linear-gradient(to bottom,#000 77%,transparent)}
   .th-scene picture img{object-position:50% 50%}
   .th-scene::before{background:linear-gradient(180deg,#050c1770 7%,transparent 25%,transparent 42%,#06101e55 52%,#040a18ac 69%,#060d16 98%),radial-gradient(ellipse 38% 18% at 50% 64%,#060c16ac,transparent)}
   .th-scene .th-inner{min-height:clamp(330px,calc(53vw + 159px),500px)}
@@ -351,76 +351,114 @@ button:focus-visible {outline:3px solid var(--gold);outline-offset:5px}
 .board-launch{text-align:center;padding:clamp(60px,9vw,140px) 0 100px}.board-launch img{width:clamp(126px,13vw,198px)}
 .board-launch h1{font:500 clamp(40px,6vw,82px)/1.15 Georgia,serif;letter-spacing:-.045em;margin:15px 0 24px}.board-launch .th-eyebrow{justify-content:center;margin:0}.board-launch p{margin:26px 0;color:#d8e0eb;font-size:16px}
 @media(max-width:740px){.launch-strip :is(section,a){flex-direction:column;gap:8px;justify-content:flex-start}.launch-strip h2{font-size:clamp(17px,4.6vw,24px)}.launch-strip img{width:min(23vw,110px)}.launch-tag{font-size:10px;padding:3px 6px}.launch-strip{padding:15px 0 6px}}
-.th-copy .th-affiliate{color:#e4ded4;font:500 12px/1.4 "Segoe UI",sans-serif;text-decoration:none;margin-top:-16px;text-shadow:0 1px 4px #000}.th-copy .th-affiliate:hover{text-decoration:underline}@media(max-width:930px){.th-copy .th-affiliate{margin-top:-7px}}
 
 .th-counter[data-unavailable]{visibility:hidden}
 
-/* Two translucent wisps follow the existing bands of cloud in the valley.
-   They sit inside the picture's mask, behind the shade and all content.
-   Only their opacity and position animate. No filters or extra assets. */
+/* The image and the effects share one crop. The static texture is small,
+   and only the opacity and transform of each narrow band change. */
 @supports (width:1cqw) {
  @media (prefers-reduced-motion:no-preference) {
-  #hall-main[data-mist] .th-scene picture {
-    display:block;container-type:size;overflow:hidden;
+  #hall-main[data-mist] .th-landscape {
+    container-type:size;
     --crop-x:64%;--crop-y:27%;
     --ridge-x:-1205;--ridge-y:-15;
     --bank-x:-1280;--bank-y:153;
+    --glint-x:-440;--glint-y:446;
+    --wisps:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='432' height='96'%3E%3Cfilter id='m' color-interpolation-filters='sRGB' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' seed='9' baseFrequency='.021 .069' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.8 0 0 0 -.29'/%3E%3C/filter%3E%3Cpath filter='url(%23m)' d='M0 0h432v96H0z'/%3E%3C/svg%3E");
   }
-  #hall-main[data-mist] .th-scene picture::before,
-  #hall-main[data-mist] .th-scene picture::after {
-    /* Project image coordinates through the same cover crop as the photo. */
+  #hall-main[data-mist] :is(.th-landscape,.th-landscape picture)::before,
+  #hall-main[data-mist] :is(.th-landscape,.th-landscape picture)::after {
     --u:max(calc(100cqw / 2023),calc(100cqh / 777));
     content:"";position:absolute;z-index:1;pointer-events:none;
-    transform-origin:0 0;
-    animation:hall-mist 19s -6s linear infinite;
   }
-  #hall-main[data-mist] .th-scene picture::before {
+  #hall-main[data-mist] .th-landscape picture::before,
+  #hall-main[data-mist] .th-landscape picture::after,
+  #hall-main[data-mist] .th-landscape::before {
+    transform-origin:0 0;
+    mask:var(--wisps) center/100% 100% no-repeat;
+    animation:hall-mist 22s -7s linear infinite;
+  }
+  #hall-main[data-mist] .th-landscape picture::before {
     left:calc(var(--crop-x) + var(--ridge-x) * var(--u));
     top:calc(var(--crop-y) + var(--ridge-y) * var(--u));
-    width:calc(1060 * var(--u));height:calc(160 * var(--u));
+    width:calc(1070 * var(--u));height:calc(164 * var(--u));
     background:
-      radial-gradient(ellipse 14% 20% at 25% 37%,#accfe72a,transparent),
-      radial-gradient(ellipse 23% 28% at 29% 50%,#7baacf36,transparent),
-      radial-gradient(ellipse 12% 15% at 46% 57%,#b2d8f11c,transparent),
-      radial-gradient(ellipse 14% 26% at 57% 41%,#acd6ef30,transparent),
-      radial-gradient(ellipse 36% 22% at 61% 51%,#85b5d22e,transparent),
-      radial-gradient(ellipse 21% 30% at 79% 55%,#78a9cb26,transparent);
+      radial-gradient(ellipse 16% 24% at 20% 36%,#bfe4fc59,transparent),
+      radial-gradient(ellipse 24% 34% at 29% 55%,#8ab5d467,transparent),
+      radial-gradient(ellipse 13% 18% at 46% 57%,#badcf95c,transparent),
+      radial-gradient(ellipse 14% 26% at 57% 41%,#b5dffc61,transparent),
+      radial-gradient(ellipse 34% 31% at 61% 51%,#85b5d25e,transparent),
+      radial-gradient(ellipse 19% 23% at 79% 53%,#8bbdde5e,transparent);
   }
-  #hall-main[data-mist] .th-scene picture::after {
+  #hall-main[data-mist] .th-landscape picture::after {
     left:calc(var(--crop-x) + var(--bank-x) * var(--u));
     top:calc(var(--crop-y) + var(--bank-y) * var(--u));
-    width:calc(840 * var(--u));height:calc(183 * var(--u));
+    width:calc(865 * var(--u));height:calc(162 * var(--u));
     background:
-      radial-gradient(ellipse 11% 16% at 19% 34%,#b3d5e825,transparent),
-      radial-gradient(ellipse 24% 21% at 28% 42%,#88b9da38,transparent),
-      radial-gradient(ellipse 19% 14% at 41% 49%,#9dcfea20,transparent),
-      radial-gradient(ellipse 12% 23% at 58% 53%,#a1c6df25,transparent),
-      radial-gradient(ellipse 32% 19% at 63% 51%,#7eabc635,transparent),
-      radial-gradient(ellipse 17% 22% at 82% 33%,#a1c6df26,transparent);
-    animation-duration:13s;animation-delay:-10s;
+      radial-gradient(ellipse 13% 18% at 19% 34%,#b3d5e866,transparent),
+      radial-gradient(ellipse 24% 26% at 28% 42%,#88b9da80,transparent),
+      radial-gradient(ellipse 19% 14% at 41% 49%,#9dcfea4c,transparent),
+      radial-gradient(ellipse 12% 22% at 58% 53%,#a1c6df59,transparent),
+      radial-gradient(ellipse 32% 19% at 63% 51%,#7eabc66c,transparent),
+      radial-gradient(ellipse 17% 25% at 82% 33%,#a1c6df70,transparent);
+    animation-duration:15s;animation-delay:-11s;
+  }
+  #hall-main[data-mist] .th-landscape::before {
+    left:calc(var(--crop-x) + (var(--ridge-x) + 123) * var(--u));
+    top:calc(var(--crop-y) + (var(--ridge-y) + 78) * var(--u));
+    width:calc(800 * var(--u));height:calc(102 * var(--u));
+    background:
+      radial-gradient(ellipse 25% 22% at 30% 54%,#afcce273,transparent),
+      radial-gradient(ellipse 18% 27% at 53% 42%,#97bed65c,transparent),
+      radial-gradient(ellipse 27% 19% at 70% 58%,#bad7e763,transparent);
+    animation-duration:12s;animation-delay:-1s;
   }
   @keyframes hall-mist {
-    0%   {opacity:0;transform:translate3d(-10%,5%,0) skewY(9deg)}
-    19%  {opacity:.67}
-    47%  {opacity:.86;transform:translate3d(-1%,0,0) skewY(9deg)}
-    76%  {opacity:.6}
-    100% {opacity:0;transform:translate3d(9%,4%,0) skewY(9deg)}
+    0%   {opacity:0;transform:translate3d(-14%,4%,0) skewY(9deg) scaleY(.88)}
+    21%  {opacity:.78}
+    48%  {opacity:.95;transform:translate3d(-1%,-4%,0) skewY(9deg) scaleY(1.06)}
+    77%  {opacity:.76}
+    100% {opacity:0;transform:translate3d(13%,5%,0) skewY(9deg) scaleY(.92)}
   }
- }
- @media (min-width:641px) and (max-width:900px) {
-  #hall-main[data-mist] .th-scene picture {
-    --crop-x:66%;--crop-y:32%;
-    --ridge-x:-1245;--ridge-y:-54;
-    --bank-x:-1320;--bank-y:114;
+  /* Flecks of reflected light just offshore. The hall and fires stay still. */
+  #hall-main[data-mist] .th-landscape::after {
+    left:calc(var(--crop-x) + (var(--glint-x) - 300) * var(--u));
+    top:calc(var(--crop-y) + (var(--glint-y) - 52) * var(--u));
+    width:calc(353 * var(--u));height:calc(132 * var(--u));transform-origin:85% 50%;
+    background:
+      radial-gradient(ellipse 4% 1.4% at 85% 23%,#ffeab9,transparent),
+      radial-gradient(ellipse 8% 1.6% at 80% 32%,#ffdf9acc,transparent),
+      radial-gradient(ellipse 4% 2% at 85% 42%,#fff2c9,transparent),
+      radial-gradient(ellipse 7% 1.3% at 84% 55%,#ffe5ac,transparent),
+      radial-gradient(ellipse 5% 1.2% at 82% 65%,#ffd68ac4,transparent),
+      radial-gradient(ellipse 15% 1.3% at 60% 36%,#a5ddff88,transparent),
+      radial-gradient(ellipse 10% 1.5% at 28% 20%,#b0d7f985,transparent),
+      radial-gradient(ellipse 17% 1.6% at 43% 53%,#91cdff77,transparent);
+    animation:hall-glint 5.6s -1.2s ease-in-out infinite;
   }
- }
- @media (max-width:640px) {
-  #hall-main[data-mist] .th-scene picture {
-    --crop-x:0%;--crop-y:34.7%;
-    --ridge-x:-65;--ridge-y:0;
-    --bank-x:-75;--bank-y:215;
+  @keyframes hall-glint {
+    0%,100% {opacity:.12;transform:scale(.87,.9)}
+    24% {opacity:.84;transform:translate3d(-1%,1%,0) scale(1.02,1.04)}
+    46% {opacity:.22;transform:translate3d(0,2%,0) scale(.95,1.12)}
+    71% {opacity:.68;transform:translate3d(.6%,-1%,0) scale(1.07,.97)}
   }
-  #hall-main[data-mist] .th-scene picture::before,
-  #hall-main[data-mist] .th-scene picture::after {--u:calc(100cqw / 2220)}
+  @media (min-width:641px) and (max-width:900px) {
+    #hall-main[data-mist] .th-landscape {
+      --crop-x:66%;--crop-y:32%;
+      --ridge-x:-1245;--ridge-y:-54;
+      --bank-x:-1320;--bank-y:114;
+      --glint-x:-480;--glint-y:407;
+    }
+  }
+  @media (max-width:640px) {
+    #hall-main[data-mist] .th-landscape {
+      --crop-x:0%;--crop-y:34.7%;
+      --ridge-x:-65;--ridge-y:0;
+      --bank-x:-75;--bank-y:215;
+      --glint-x:605;--glint-y:580;
+    }
+    #hall-main[data-mist] :is(.th-landscape,.th-landscape picture)::before,
+    #hall-main[data-mist] :is(.th-landscape,.th-landscape picture)::after {--u:calc(100cqw / 2220)}
+  }
  }
 }

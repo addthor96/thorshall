@@ -48,7 +48,8 @@ function createHandler({ connectHunts, connectPredictions, authInfoFor = predict
         if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some(key => !["viewerId", "rainbetName", "rainbetId"].includes(key))) return reject(400, "Invalid profile fields.");
         if (input.viewerId !== viewer.id) return reject(409, "Your Twitch account changed. Reopen your profile.");
         profile = normalize(input.rainbetName, input.rainbetId);
-        if (!profile) return reject(400, "Check your Rainbet username and optional ID. Enter only the name and ID, without links or spaces.");
+        // Older profiles can be opened without an ID, but every save needs both fields.
+        if (!profile?.id) return reject(400, "Enter a valid Rainbet username and ID.");
         const result = await store.setJSON(profileKey(viewer.id), { schema: 1, viewerId: viewer.id, ...profile }, {});
         if (result?.modified !== true) throw new Error("Profile save unconfirmed");
       }

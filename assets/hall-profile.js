@@ -32,16 +32,14 @@
       dialog.id = 'hall-profile';
       dialog.setAttribute('aria-labelledby', 'hall-profile-title');
       dialog.innerHTML = '<form method="dialog" autocomplete="off">' +
-        '<small>Twitch member</small><h2 id="hall-profile-title">Rainbet profile</h2>' +
-        '<p></p><label>Rainbet username<input name="rainbetName" maxlength="64" required autocapitalize="none" spellcheck="false"></label>' +
-        '<label>Rainbet ID <span>(optional)</span><input name="rainbetId" maxlength="128" autocapitalize="none" spellcheck="false"></label>' +
-        '<p>Only you and the Hall admin can see these details. We save them with each new hunt entry. Editing your profile won’t change earlier entries. <a href="/privacy" class="hp-privacy">Privacy notice</a></p>' +
-        '<div class="hp-status" role="status">Opening profile…</div>' +
+        '<h2 id="hall-profile-title">Twitch &middot; <bdi>…</bdi> &middot; Rainbet</h2>' +
+        '<label>Rainbet username<input name="rainbetName" maxlength="64" required autocapitalize="none" spellcheck="false"></label>' +
+        '<label>Rainbet ID<input name="rainbetId" maxlength="128" required autocapitalize="none" spellcheck="false"></label>' +
+        '<div class="hp-status" role="status"></div>' +
         '<div class="hp-actions"><button type="button">Cancel</button><button type="submit" disabled>Save profile</button></div></form>';
       const form = dialog.querySelector('form'), status = form.querySelector('.hp-status');
       const [username, id] = form.querySelectorAll('input');
       const [cancel, save] = form.querySelectorAll('button');
-      form.querySelector('p').textContent = forPrediction ? 'Add your Rainbet username to submit this prediction.' : 'Add your details when you’re ready to make predictions.';
       if (forPrediction) save.textContent = 'Save and submit prediction';
       const disable = value => { username.disabled = id.disabled = save.disabled = value; };
       disable(true);
@@ -58,6 +56,9 @@
       form.addEventListener('submit', async event => {
         event.preventDefault();
         if (!viewerId || sending || save.disabled) return;
+        username.value = username.value.trim();
+        id.value = id.value.trim();
+        if (!form.reportValidity()) return;
         sending = true;
         cancel.disabled = true;
         disable(true);
@@ -65,7 +66,7 @@
         try {
           const result = await request({ viewerId, rainbetName: username.value, rainbetId: id.value });
           if (!dialog.open) return;
-          if (result.viewerId !== viewerId || !result.rainbetName) throw new Error('Reopen your profile and try again.');
+          if (result.viewerId !== viewerId || !result.rainbetName || !result.rainbetId) throw new Error('Reopen your profile and try again.');
           saved = true;
           if (forPrediction) return close();
           status.textContent = 'Profile saved.';
@@ -82,12 +83,12 @@
         if (!dialog.open) return;
         if (!result.viewerId || (forPrediction && result.viewerId !== forPrediction)) throw new Error('Your Twitch account changed. Refresh the page.');
         viewerId = result.viewerId;
-        form.querySelector('small').textContent = 'Twitch · @' + result.login;
-        username.value = result.rainbetName;
-        id.value = result.rainbetId;
+        form.querySelector('bdi').textContent = '@' + result.login;
+        username.value = result.rainbetName || '';
+        id.value = result.rainbetId || '';
         disable(false);
         status.textContent = '';
-        username.focus();
+        (username.value && !id.value ? id : username).focus();
       }).catch(error => {
         status.textContent = error.name === 'Error' ? error.message : 'Could not load your profile. Please try again.';
         cancel.textContent = 'Close';

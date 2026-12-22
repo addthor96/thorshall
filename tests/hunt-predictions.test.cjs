@@ -521,11 +521,54 @@ test("the real OAuth session helper supplies prediction identity and storage fai
   const signedIn = payload(await handle(event("GET", { cookie: sessionCookie }))); assert.equal(signedIn.viewer.id, "98765");
   const unlinked = await handle(event("POST", { cookie: sessionCookie, body: guess() }));
   assert.equal(unlinked.statusCode, 422); assert.equal(payload(unlinked).needsProfile, true);
-  f.predictions.records.set("member-98765", { schema: 1, viewerId: "98765", name: "privateProfile", id: "" });
+  f.predictions.records.set("member-98765", { schema: 1, viewerId: "98765", name: "privateProfile", id: "000123" });
   const saved = await handle(event("POST", { cookie: sessionCookie, body: guess() })); assert.equal(saved.statusCode, 201); assert.equal(payload(saved).mine.username, "verifiedviewer");
   const unavailable = P.createHandler({ ...f.options, authInfoFor: request => Auth.predictionAuthInfo(request, { ...options, connectStore: () => { throw new Error("auth store unavailable"); } }) });
   assert.equal((await unavailable(event("POST", { cookie: sessionCookie, body: guess() }))).statusCode, 503);
   assert.equal(f.predictions.writes, 2);
+});
+
+test("name-only profiles open for completion, and require an ID before predicting", async () => {
+  const f = fixture(), cookie = f.user(), viewerId = f.identity(cookie).id;
+  const handle = require("../netlify/lib/hall-profile").createHandler(f.options);
+  const request = body => ({
+    ...event(body ? "POST" : "GET", {cookie, body, headers: {"x-thorshall-request":"hall-profile"}}),
+    rawUrl:"https://thorshall.gg/.netlify/functions/hall-profile", queryStringParameters:{}
+  });
+  const attempt = guess();
+  for (const id of [undefined, "", "  "]) {
+    f.predictions.records.set("member-" + viewerId, {schema:1, viewerId, name:"OldName", id});
+    const profile = payload(await handle(request()));
+    assert.equal(profile.rainbetName, "OldName");
+    assert.equal(profile.rainbetId, "");
+    const blocked = await submit(f, cookie, attempt);
+    assert.equal(blocked.statusCode, 422);
+    assert.equal(payload(blocked).needsProfile, true);
+    assert.equal(f.predictions.writes, 0);
+  }
+  assert.equal((await handle(request({viewerId, rainbetName:"OldName", rainbetId:"000123"}))).statusCode, 200);
+  assert.equal((await submit(f, cookie, attempt)).statusCode, 201);
+  assert.deepEqual(f.predictions.records.get(P.ledgerKey("hunt-a")).entries[0].rainbet, {name:"OldName", id:"000123"});
+});
+
+test("old prediction snapshots remain readable without an ID and replay without new writes", async () => {
+  const f = fixture(), cookie = f.user(), viewerId = f.identity(cookie).id;
+  const original = guess();
+  await submit(f, cookie, original);
+  f.predictions.records.get("member-" + viewerId).id = "";
+  const entry = f.predictions.records.get(P.ledgerKey("hunt-a")).entries[0];
+  entry.rainbet.id = "";
+  const writes = f.predictions.writes;
+  assert.equal(payload(await submit(f, cookie, original)).duplicate, true);
+  const change = {...guess("555"), expectedRevision:original.requestId};
+  assert.equal((await submit(f, cookie, change)).statusCode, 422);
+  assert.equal(f.predictions.writes, writes);
+  const publicResponse = await f.handle(event());
+  assert.equal(payload(publicResponse).count, 1);
+  assert.doesNotMatch(publicResponse.body, /SelfReported|rainbet/i);
+  const owner = require("../netlify/lib/hall-profile").createHandler({...f.options, isOwner:()=>true});
+  const roster = await owner(event("GET", {headers:{"x-thorshall-request":"hall-profile"}}));
+  assert.deepEqual(payload(roster).entries, [{username:"viewerone", amountMinor:12345, rainbetName:"SelfReported", rainbetId:""}]);
 });
 
 test("profile is Twitch-bound, opt-in, and only visible to its owner and the hunt admin", async () => {
@@ -544,8 +587,11 @@ test("profile is Twitch-bound, opt-in, and only visible to its owner and the hun
   assert.equal((await handle(req(cookie,data,{}, {origin:"https://other.example"}))).statusCode,403);
   assert.equal((await handle(req(other,data))).statusCode,409);
   assert.equal((await handle(req(cookie,{...data,admin:true}))).statusCode,400);
-  for (const invalid of ["", "https://invalid", "---", "<b>", "a".repeat(65)]) {
+  for (const invalid of [undefined, null, "", "  ", "https://invalid", "---", "<b>", "a".repeat(65)]) {
     assert.equal((await handle(req(cookie,{...data,rainbetName:invalid}))).statusCode,400);
+  }
+  for (const invalid of [undefined, null, 123, "", "  ", "https://invalid", "ab cd", "---", "<b>", "a".repeat(129)]) {
+    assert.equal((await handle(req(cookie,{...data,rainbetId:invalid}))).statusCode,400);
   }
   assert.equal(payload(await handle(req(cookie))).rainbetName,"");
   assert.equal((await submit(f,cookie)).statusCode,422);
@@ -557,8 +603,10 @@ test("profile is Twitch-bound, opt-in, and only visible to its owner and the hun
   const accepted = await submit(f,cookie);
   assert.equal(accepted.statusCode,201);
   assert.doesNotMatch(accepted.body,/Árni|AB_1234|rainbet/i);
-  assert.equal((await handle(req(cookie,{viewerId,rainbetName:"later"}))).statusCode,200);
-  assert.equal(payload(await handle(req(cookie))).rainbetId,"");
+  assert.equal((await handle(req(cookie,{viewerId,rainbetName:"later"}))).statusCode,400);
+  assert.equal(payload(await handle(req(cookie))).rainbetId,"AB_1234");
+  assert.equal((await handle(req(cookie,{viewerId,rainbetName:"later",rainbetId:"  00123  "}))).statusCode,200);
+  assert.equal(payload(await handle(req(cookie))).rainbetId,"00123");
   assert.doesNotMatch((await f.handle(event())).body,/Árni|AB_1234|rainbet/i);
   const adminReq = req(cookie, null, {hunt:"hunt-a"});
   assert.equal((await handle(adminReq)).statusCode,403);
