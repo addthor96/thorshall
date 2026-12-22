@@ -12,10 +12,10 @@
   <link rel="stylesheet" href="/hunt-manager.css?v=20261222-nav">
   <link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-names">
   <link rel="stylesheet" href="/assets/hall-profile.css?v=20261222-pair">
-  <script defer src="/assets/hall-nav.js?v=20261222-names"></script>
+  <script defer src="/assets/hall-nav.js?v=20261222-copy"></script>
   <script defer src="/assets/hall-profile.js?v=20261222-names"></script>
   <script src="/hunt-shared.js" defer></script>
-  <script src="/hunt-admin.js?v=20261222-nav" defer></script>
+  <script src="/hunt-admin.js?v=20261222-copy" defer></script>
 </head>
 <body class="admin hunt-manager-page" data-hall-page="admin">
 <!--hall:admin-header-->
@@ -48,7 +48,7 @@
           </div>
           <details class="hunt-options"><summary>Date &amp; unspent balance</summary><div class="field-grid">
             <div class="field"><label for="huntDate">Hunt date</label><input id="huntDate" type="date"></div>
-            <div class="field"><label for="huntBalance">Unspent balance</label><input id="huntBalance" type="number" min="0" max="100000000" step="0.01" inputmode="decimal" placeholder="0.00"><p class="help">Cash left after collecting; payouts are added automatically.</p></div>
+            <div class="field"><label for="huntBalance">Unspent balance</label><input id="huntBalance" type="number" min="0" max="100000000" step="0.01" inputmode="decimal" placeholder="0.00"><p class="help">Enter the cash left after collecting bonuses. Payouts are added automatically.</p></div>
           </div></details>
         </section>
 
@@ -103,7 +103,7 @@
           <div class="panel-head"><h2 id="visibilityTitle">Website visibility</h2><span class="badge" id="visibilityBadge">Private</span></div>
           <p class="muted" id="visibilityText">Only you can preview the hunt page.</p>
           <button class="button subtle" id="togglePublic" type="button">Make hunt page public</button>
-          <p class="help">Your stream overlay works while the website page is private.</p>
+          <p class="help">Your stream overlay works while the hunt page is private.</p>
         </section>
         <section class="panel" aria-labelledby="streamTitle">
           <div class="panel-head"><div><span class="eyebrow">OBS / STREAMLABS</span><h2 id="streamTitle">Stream overlay</h2></div><span class="badge live">Live sync</span></div>

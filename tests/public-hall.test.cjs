@@ -213,6 +213,7 @@ test('minimal navigation and footer stay consistent on every public page',()=>{
     const top=s.split('id="th-links"')[1].split('</nav>')[0];
     assert.doesNotMatch(top,/\/about|\/info|#guides|#about|>Guides</i);
     assert.match(top,/href="\/leaderboard"/);
+    assert.ok(top.includes(page==='is'?'>Bónusveiðar</a>':'>Bonus Hunts</a>'));
     const foot=s.split('id="th-foot"')[1].split('</footer>')[0];
     assert.equal(foot.match(/<a href=/g)?.length,5);
     assert.equal(foot.split('https://www.gamblingtherapy.org/').length,2);
@@ -220,9 +221,10 @@ test('minimal navigation and footer stay consistent on every public page',()=>{
     assert.ok(!s.split('<!--hall:footer-->')[0].includes('www.gamblingtherapy.org/'));
     assert.equal(foot.match(/class="th-age"/g)?.length,1);
     const notice=foot.split('class="th-support">')[1].split('</div>')[0].replace(/<[^>]+>/g,'');
-    assert.equal(notice,page==='is' ? 'Spilaðu á ábyrgan hátt +18 aðstoð í boði hjá Gambling Therapy'
-      : 'Gamble Responsibly +18 support available at Gambling Therapy');
+    assert.equal(notice,page==='is' ? 'Spilaðu á ábyrgan hátt +18 Aðstoð í boði hjá Gambling Therapy'
+      : 'Gamble Responsibly +18 Support available at Gambling Therapy');
     assert.match(foot,/href="\/affiliate-disclosure"/);
+    assert.ok(foot.includes(page==='is'?'>Um samstarfstengla</a>':'>Affiliate Disclosure</a>'));
     assert.doesNotMatch(foot,/commission|\/privacy|\/about|\/info/i);
   }
 });

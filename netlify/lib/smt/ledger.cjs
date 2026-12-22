@@ -110,7 +110,7 @@ function statement(db,key,entry,now){
   r.confirmed={ref,amount:money(gross),partner:money(partner),retained:money(gross-partner),at:iso(now)}
 }
 function reference(raw){
-  check(typeof raw==='string'&&/^[a-zA-Z0-9_-][a-zA-Z0-9._\/-]{1,63}$/.test(raw.trim()),'Use a short reference with letters, numbers, dot, dash or slash.');
+  check(typeof raw==='string'&&/^[a-zA-Z0-9_-][a-zA-Z0-9._\/-]{1,63}$/.test(raw.trim()),'Use a short reference with letters, numbers, periods, dashes or slashes.');
   return raw.trim()
 }
 function balance(r){

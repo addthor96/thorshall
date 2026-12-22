@@ -271,11 +271,11 @@
 
     var content = element('div', 'prediction-content');
     var entry = element('div', 'prediction-entry');
-    nodes.intro = element('p', 'prediction-intro', 'Predict the final end balance. You can change your guess until predictions close.');
+    nodes.intro = element('p', 'prediction-intro', 'Predict the end balance. You can change your guess until predictions close.');
     nodes.auth = element('div', 'prediction-auth');
     nodes.loginPrompt = element('div', 'prediction-login-prompt');
-    nodes.login = element('a', 'prediction-twitch-login', 'Log in with Twitch');
-    nodes.loginUnavailable = element('button', 'prediction-twitch-login', 'Log in with Twitch'); nodes.loginUnavailable.type = 'button'; nodes.loginUnavailable.disabled = true;
+    nodes.login = element('a', 'prediction-twitch-login', 'Sign in with Twitch');
+    nodes.loginUnavailable = element('button', 'prediction-twitch-login', 'Sign in with Twitch'); nodes.loginUnavailable.type = 'button'; nodes.loginUnavailable.disabled = true;
     nodes.loginNote = element('p', 'prediction-auth-note', 'Use your Twitch account to enter. One prediction per account for each hunt.');
     append(nodes.loginPrompt, nodes.login, nodes.loginUnavailable, nodes.loginNote);
     nodes.account = element('div', 'prediction-account');
@@ -284,7 +284,7 @@
     nodes.logout = element('button', 'prediction-signout', 'Sign out'); nodes.logout.type = 'button';
     append(nodes.account, accountText, nodes.logout); append(nodes.auth, nodes.loginPrompt, nodes.account);
     nodes.form = element('form', 'prediction-form'); nodes.form.noValidate = true;
-    var amount = makeInput('prediction-amount', 'Final end balance (' + context.hunt.currency + ')', { name: 'amount', inputmode: 'decimal', maxlength: '13', placeholder: '0.00' });
+    var amount = makeInput('prediction-amount', 'End balance (' + context.hunt.currency + ')', { name: 'amount', inputmode: 'decimal', maxlength: '13', placeholder: '0.00' });
     nodes.amount = amount.input; nodes.amountLabel = amount.label;
     if (state.summary && state.summary.viewer && state.draft.viewerId === state.summary.viewer.id) nodes.amount.value = state.draft.amount;
     var hidden = element('div', 'prediction-honeypot'); hidden.setAttribute('aria-hidden', 'true');
@@ -415,10 +415,10 @@
     var locked = state.loading || state.saving || state.signingOut;
     nodes.badge.textContent = !data ? state.error ? 'Unavailable' : 'Loading' : complete ? 'Finished' : isOpen ? 'Open' : 'Closed';
     nodes.badge.dataset.state = !data ? 'loading' : complete ? 'complete' : isOpen ? 'open' : 'locked';
-    nodes.amountLabel.textContent = 'Final end balance (' + context.hunt.currency + ')';
+    nodes.amountLabel.textContent = 'End balance (' + context.hunt.currency + ')';
     nodes.results.setAttribute('aria-label', 'Prediction podium for ' + context.hunt.title);
     nodes.form.hidden = !isOpen || !viewer || !data.authConfigured || !!mine && !state.editing;
-    nodes.intro.textContent = !data ? state.loading ? 'Loading predictions…' : 'Predictions are temporarily unavailable.' : complete ? 'The closest predictions to the final end balance take the top three places.' : isOpen ? 'Predict the final end balance. You can change your guess until predictions close.' : 'Predictions are closed for this hunt.';
+    nodes.intro.textContent = !data ? state.loading ? 'Loading predictions…' : 'Predictions are temporarily unavailable.' : complete ? 'The three predictions closest to the end balance take the top spots.' : isOpen ? 'Predict the end balance. You can change your guess until predictions close.' : 'Predictions are closed for this hunt.';
     nodes.amount.disabled = nodes.website.disabled = locked || !!state.pending;
     var href = data && data.authConfigured && loginHref(data.loginUrl);
     nodes.auth.hidden = !data || (!viewer && !isOpen);
@@ -614,7 +614,7 @@
       if (apply(state, data)) { state.recoveryAttempts = 0; state.retryInitialLoad = false; }
     } catch (error) {
       if (state.epoch !== privacyEpoch || error.discard) return;
-      if (error.status === 401) { signedOut(context, 'Your Twitch sign-in expired. Log in again to submit your prediction.'); return; }
+      if (error.status === 401) { signedOut(context, 'Your Twitch sign-in expired. Sign in again to submit your prediction.'); return; }
       if (error.status === 403) { deny(context, error.message); return; }
       if (request === state.request && windowEpoch === state.windowEpoch) {
         state.error = error.message || 'Predictions are temporarily unavailable. Please try again.';
@@ -660,7 +660,7 @@
       state.notice = data.duplicate && data.mine && data.mine.revision !== payload.requestId ? 'Your latest saved prediction is shown.' : payload.expectedRevision ? 'Your prediction is updated.' : 'Your prediction is saved. Good luck!';
     } catch (error) {
       if (error.discard || state.epoch !== privacyEpoch) return;
-      if (error.status === 401) { signedOut(context, 'Your Twitch sign-in expired. Log in again to submit your prediction.'); return; }
+      if (error.status === 401) { signedOut(context, 'Your Twitch sign-in expired. Sign in again to submit your prediction.'); return; }
       if (error.status === 403) { deny(context, error.message); return; }
       if (windowEpoch !== state.windowEpoch) return;
       if ([400, 403, 404, 409, 422, 429].includes(error.status)) state.pending = null;

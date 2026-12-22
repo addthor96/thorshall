@@ -1683,7 +1683,7 @@ button:focus-visible{outline:.14vw solid rgba(71,215,255,.92);outline-offset:.12
 
     <div class="hud-anchor spin-group">
       <button class="spin" id="spinBtn" aria-label="Spin reels">Spin</button>
-      <button class="auto-mini" id="autoBtn" aria-label="Open auto spin menu" aria-expanded="false">↻</button>
+      <button class="auto-mini" id="autoBtn" aria-label="Open the auto-spin menu" aria-expanded="false">↻</button>
       <div class="menu-panel" id="autoMenu">
         <div class="menu-title">Auto Spins</div>
         <button class="menu-opt auto-opt" data-auto="10">10 auto spins</button>
@@ -3060,7 +3060,7 @@ function updateUI(){
   dom.stage.classList.toggle("boosted-mode", boosted);
 
   dom.autoBtn.textContent = state.autoLeft > 0 ? `${state.autoLeft}` : "↻";
-  dom.autoBtn.setAttribute("aria-label", state.autoLeft > 0 ? `Stop auto spins — ${state.autoLeft} remaining` : "Open auto spin menu");
+  dom.autoBtn.setAttribute("aria-label", state.autoLeft > 0 ? `Stop auto spins — ${state.autoLeft} remaining` : "Open the auto-spin menu");
   dom.fsLeft.textContent = state.freeSpins;
   dom.bonusWin.textContent = fmt(state.bonusWin);
   dom.bonusMult.textContent = `${state.bonusMultiplier}x`;

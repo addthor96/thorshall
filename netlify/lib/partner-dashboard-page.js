@@ -48,7 +48,7 @@ function renderDashboard(partner, options = {}) {
   const metrics = [
     ["visits", "Visits", "Rainbet-tracked campaign visits", "count"],
     ["registrations", "Registrations", "Accounts attributed to your campaign", "count"],
-    ["ftd", "First-time depositors", "Tracked first depositors", "count"],
+    ["ftd", "First-time depositors", "Tracked first-time depositors", "count"],
     ["deposits", "Deposits", "Reported deposit total · USD", "money"],
     ["wager", "Wagered", "Reported wagering total · USD", "money"],
     ["ngr", "Casino NGR", "Net gaming revenue · USD", "money"]
@@ -89,7 +89,7 @@ function renderDashboard(partner, options = {}) {
     ${adminNavigation}
     <section class="intro" aria-labelledby="page-title">
       <div>
-        <p class="eyebrow">YOUR CAMPAIGN. AT A GLANCE.</p>
+        <p class="eyebrow">YOUR CAMPAIGN AT A GLANCE</p>
         <h1 id="page-title">Partner dashboard<span class="title-dot">.</span></h1>
         <p class="intro-description">Welcome, ${name}. Here’s how your campaign is performing.</p>
       </div>

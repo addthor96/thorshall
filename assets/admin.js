@@ -172,7 +172,7 @@
     setup.dataset.ready = String(entry.passwordConfigured);
     const metrics = element("div", null, "partner-metrics");
     const metricNodes = {};
-    for (const [key, label] of [["visits", "Visits"], ["registrations", "Registrations"], ["ftd", "First depositors"]]) {
+    for (const [key, label] of [["visits", "Visits"], ["registrations", "Registrations"], ["ftd", "First-time depositors"]]) {
       const cell = element("div", null, "partner-metric");
       metricNodes[key] = element("strong", "—");
       cell.append(element("span", label), metricNodes[key]); metrics.append(cell);

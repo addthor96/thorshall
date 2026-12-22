@@ -28,7 +28,7 @@ function pageStart(title) {
 <link rel="stylesheet" href="/assets/gsc-dashboard.css?v=20261222-stable">
 <link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-names">
 <link rel="stylesheet" href="/assets/hall-profile.css?v=20261222-pair">
-<script defer src="/assets/hall-nav.js?v=20261222-names"></script>
+<script defer src="/assets/hall-nav.js?v=20261222-copy"></script>
 <script defer src="/assets/hall-profile.js?v=20261222-names"></script>
 </head>
 <body data-hall-page="gsc-dashboard">

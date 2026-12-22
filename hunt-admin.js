@@ -55,7 +55,7 @@
       hideError();
     }catch(err){
       lastSaveFailed=true;preserveDraft();
-      if(err.status===401||err.status===403){blocked=true;error('Your owner session has expired. Sign in again; your draft is kept in this tab.','session');}
+      if(err.status===401||err.status===403){blocked=true;error('Your owner session has expired. Your draft is saved in this tab. Sign in again.','session');}
       else if(err.errorCode==='currency_locked'){blocked=true;error(err.message+' Load the latest saved version to discard this unsaved currency change.','conflict');status('Currency change not saved','error');}
       else if(err.status===409||err.status===412){blocked=true;error('Another tab saved this hunt first. Download your draft before loading the latest saved version.','conflict');}
       else error(err.message,'network');
@@ -79,7 +79,7 @@
   function renderMetrics(){
     if(!state)return;const h=current(),m=Core.calculate(h),c=h.currency;
     $('liveMetrics').innerHTML=[['End balance',Core.money(m.endBalance,c),''],['Profit / loss',(m.profit>0?'+':'')+Core.money(m.profit,c),m.profit>=0?'positive':'negative'],['Required X',Core.x(m.requiredX),''],['Average X',Core.x(m.averageX),'']].map(a=>'<div class="metric"><span class="metric-label">'+a[0]+'</span><strong class="metric-value '+a[2]+'">'+a[1]+'</strong></div>').join('');
-    $('bonusCount').textContent=m.total+' bonuses · '+m.opened+' opened';$('collectionCount').textContent=m.total+' collected';
+    $('bonusCount').textContent=m.total+(m.total===1?' bonus · ':' bonuses · ')+m.opened+' opened';$('collectionCount').textContent=m.total+' collected';
   }
   function resetEntry(){editingId=null;$('newSlotName').value='';$('addBonus').textContent='+ Add bonus';$('cancelBonusEdit').hidden=true;$('entryError').hidden=true;}
   function renderCollected(){
@@ -106,7 +106,7 @@
     $('collectionPhase').hidden=phase!=='collecting';$('openingPhase').hidden=phase!=='opening';$('completedPhase').hidden=phase!=='complete';$('huntSetup').hidden=phase!=='collecting';$('startOpening').hidden=phase!=='collecting';$('backToHunting').hidden=h.status!=='opening'||predictionWindows[h.id]?.reopenable===false;
     if(phase==='collecting')renderCollected();
     if(phase==='opening')renderOpening();
-    if(phase==='complete'){const m=Core.calculate(h);$('completedSummary').textContent=h.rows.length+' bonuses · '+Core.money(m.endBalance,h.currency)+' end balance';$('completedProfit').textContent=(m.profit>0?'+':'')+Core.money(m.profit,h.currency)+' P/L';$('completedProfit').classList.toggle('positive',m.profit>=0);$('completedProfit').classList.toggle('negative',m.profit<0);}
+    if(phase==='complete'){const m=Core.calculate(h);$('completedSummary').textContent=m.total+(m.total===1?' bonus · ':' bonuses · ')+Core.money(m.endBalance,h.currency)+' end balance';$('completedProfit').textContent=(m.profit>0?'+':'')+Core.money(m.profit,h.currency)+' P/L';$('completedProfit').classList.toggle('positive',m.profit>=0);$('completedProfit').classList.toggle('negative',m.profit<0);}
     controls();
   }
   function renderVisibility(){const visible=state.settings.public;$('visibilityBadge').textContent=visible?'Public':'Private';$('visibilityText').textContent=visible?'Anyone can view /bonus-hunt.':'Only you can preview the hunt page.';$('togglePublic').textContent=visible?'Make hunt page private':'Make hunt page public';}
@@ -131,7 +131,7 @@
   function renderEntries(){
     const query=$('entrySearch').value.trim().toLowerCase();
     const matches=entryList.filter(entry=>[entry.username,entry.rainbetName,entry.rainbetId].some(value=>String(value||'').toLowerCase().includes(query)));
-    $('entryCount').textContent=!entryList.length?'No predictions yet.':query?matches.length+' of '+entryList.length+' predictions':entryList.length+(entryList.length===1?' prediction':' predictions');
+    $('entryCount').textContent=!entryList.length?'No predictions yet.':(query?matches.length+' of ':'')+entryList.length+(entryList.length===1?' prediction':' predictions');
     const rows=matches.map(entry=>{
       const row=document.createElement('tr');
       for(const value of [entry.username,entry.rainbetName,entry.rainbetId,Core.money(entry.amountMinor/100,entryCurrency)]){
@@ -234,7 +234,7 @@
       $('manager').hidden=false;$('loadingState').hidden=true;status('All changes saved','saved');renderAll();renderOverlay();
       try{const draft=JSON.parse(sessionStorage.getItem(DRAFT_KEY)||'null');if(draft&&draft.state&&JSON.stringify(draft.state)!==JSON.stringify(state)){recoveredDraft=draft;$('recoveryNotice').classList.remove('hidden');}}catch(_){}
       try{if(localStorage.getItem('thorshall_bonus_hunts_v1'))$('importLegacy').classList.remove('hidden');}catch(_){}
-    }catch(err){$('loadingState').hidden=true;error(err.status===401?'Sign in with your owner password to open Hunt Manager.':err.message,err.status===401?'session':'network');}
+    }catch(err){$('loadingState').hidden=true;error(err.status===401?'Sign in as the owner to open the hunt manager.':err.message,err.status===401?'session':'network');}
   }
   [['huntTitle','title'],['huntDate','date'],['huntCurrency','currency'],['huntStart','start'],['huntBalance','balance']].forEach(([id,field])=>$(id).addEventListener('input',()=>{
     if(!state||pendingAction||rotationBusy)return;current()[field]=['start','balance'].includes(field)?value($(id)):$(id).value;if(['title','date'].includes(field))renderLibrary();if(field==='currency')renderCollected();change();
@@ -294,14 +294,14 @@
     rotationBusy=true;phaseAction=action;controls();
     try{
       if(!(await flushSave()))return;
-      rotating=true;saving=true;clearTimeout(timer);status(opening?'Starting opening…':'Returning to hunting…','saving');controls();
+      rotating=true;saving=true;clearTimeout(timer);status(opening?'Opening bonuses…':'Returning to hunting…','saving');controls();
       const data=await request('POST',{action,huntId,revision});
       revision=data.revision;state=data.state||state;predictionWindows=data.predictionWindows||{};payoutRowId=null;resetEntry();hideError();renderAll();
       toast(opening?'Opening bonuses. Predictions closed.':'Back to hunting. Predictions open.');
     }catch(err){
       blocked=true;
-      if(err.status===401||err.status===403)error('Your owner session expired. Sign in again before changing hunt phase.','session');
-      else error(err.status===409||err.status===412?'Another tab changed this hunt. Load the latest saved version before changing hunt phase.':'Could not confirm the hunt phase or prediction status. Load the latest saved version before trying again.','conflict');
+      if(err.status===401||err.status===403)error('Your owner session expired. Sign in again before changing the hunt phase.','session');
+      else error(err.status===409||err.status===412?'Another tab changed this hunt. Load the latest saved version before changing the hunt phase.':'Could not confirm the hunt phase or prediction status. Load the latest saved version before trying again.','conflict');
     }finally{
       rotating=false;saving=false;rotationBusy=false;phaseAction='';if(!blocked)status(dirty?'Unsaved changes':'All changes saved',dirty?'dirty':'saved');controls();
       if(!blocked&&!dirty){if(current().status==='collecting')$('newSlotName').focus();else if(current().status==='opening'&&payoutRowId)$('payoutAmount').focus();}
@@ -322,13 +322,13 @@
     }finally{rotating=false;saving=false;rotationBusy=false;if(!blocked){status(dirty?'Unsaved changes':'All changes saved',dirty?'dirty':'saved');if(dirty)timer=setTimeout(save,500);}controls();}
   });
   $('exportData').addEventListener('click',exportDraft);$('exportDraft').addEventListener('click',exportDraft);$('importData').addEventListener('click',()=>{if(!pendingAction&&!actionBusy&&!rotationBusy&&!blocked)$('importFile').click();});
-  $('importFile').addEventListener('change',async()=>{if(pendingAction||actionBusy||rotationBusy||blocked)return;const file=$('importFile').files[0];if(!file)return;try{if(file.size>3000000)throw new Error('Choose a backup smaller than 3 MB.');const imported=validateImport(JSON.parse(await file.text()));if(pendingAction||actionBusy||rotationBusy||blocked)return;if(!confirm('Replace the current hunt library with '+imported.hunts.length+' imported hunts? The website page will be private.'))return;state=imported;renderAll();change();toast('Backup imported. Saving your hunts…');}catch(err){toast(err.message || 'Could not import this backup.');}finally{$('importFile').value='';}});
+  $('importFile').addEventListener('change',async()=>{if(pendingAction||actionBusy||rotationBusy||blocked)return;const file=$('importFile').files[0];if(!file)return;try{if(file.size>3000000)throw new Error('Choose a backup smaller than 3 MB.');const imported=validateImport(JSON.parse(await file.text()));if(pendingAction||actionBusy||rotationBusy||blocked)return;if(!confirm('Replace the current hunt library with '+imported.hunts.length+(imported.hunts.length===1?' imported hunt':' imported hunts')+'? The hunt page will be private.'))return;state=imported;renderAll();change();toast('Backup imported. Saving your hunts…');}catch(err){toast(err.message || 'Could not import this backup.');}finally{$('importFile').value='';}});
   $('importLegacy').addEventListener('click',()=>{
     if(pendingAction||actionBusy||rotationBusy||blocked)return;
     try{const legacy=JSON.parse(localStorage.getItem('thorshall_bonus_hunts_v1')||'null');if(!legacy || !Array.isArray(legacy.rows))throw new Error('No earlier tracker data was found.');if(!confirm('Add your earlier tracker as a new hunt?'))return;if(state.hunts.length>=50)throw new Error('The library is full.');const h=Core.createHunt();h.title=String(legacy.name||'Imported hunt').slice(0,80);h.start=Math.max(0,Number(legacy.start)||0);h.rows=legacy.rows.slice(0,150).map(r=>({id:Core.id(),slot:String(r.slot||'').slice(0,80),provider:String(r.provider||'').slice(0,60),bet:Math.max(0,Number(r.bet)||0),payout:r.multiplier===''||r.multiplier==null?null:Math.round(Math.max(0,Number(r.bet)||0)*Math.max(0,Number(r.multiplier)||0)*100)/100}));state.hunts.unshift(h);state.activeId=h.id;renderAll();change();toast('Earlier tracker imported.');}catch(err){toast(err.message);}
   });
   window.addEventListener('beforeunload',event=>{if(dirty){preserveDraft();event.preventDefault();event.returnValue='';}});
-  if(!Core){status('Could not load calculator','error');return;}
+  if(!Core){status('Could not load the calculator.','error');return;}
   load();
 })();
 

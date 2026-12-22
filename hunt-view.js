@@ -115,7 +115,7 @@
     text('overlay-bonus-total',m.total+' '+(m.total===1?'bonus':'bonuses'));text('overlay-bonus-opened',m.opened+' opened');
     var bonusProgress=document.getElementById('overlay-bonus-progress');
     bonusProgress.setAttribute('aria-valuemax',Math.max(1,m.total));bonusProgress.setAttribute('aria-valuenow',m.opened);
-    bonusProgress.setAttribute('aria-valuetext',m.opened+' of '+m.total+' bonuses opened');
+    bonusProgress.setAttribute('aria-valuetext',m.opened+' of '+m.total+(m.total===1?' bonus opened':' bonuses opened'));
     document.getElementById('overlay-progress-bar').style.width=progress+'%';
     var viewport=document.getElementById('overlay-slots-viewport'),priorScroll=viewport.scrollTop;
     viewport.style.setProperty('--slot-count',Math.max(2,Math.min(8,h.rows.length)));
@@ -139,7 +139,7 @@
     var naturalHeight=container.offsetHeight||960,scale=Math.min(1,window.innerWidth/520,window.innerHeight/naturalHeight);
     container.style.transform='scale('+scale+')';container.style.marginLeft=Math.max(0,(window.innerWidth-520*scale)/2)+'px';
   }
-  function showError(title,message,login){if(!overlay&&document.dispatchEvent&&typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('hunt:unavailable'));if(overlayMotion){overlayMotion.destroy();overlayMotion=null;}container.innerHTML=overlay?'<div class="overlay-error">'+esc(title)+'<p>'+esc(message)+'</p></div>':'<div class="access-screen"><div><span class="eyebrow">Thor’s Hall · Bonus hunts</span><h1>'+esc(title)+'</h1><p>'+esc(message)+'</p>'+(login?'<a class="button primary" href="/">Return home</a>':'')+'</div></div>';fitOverlay();}
+  function showError(title,message,login){if(!overlay&&document.dispatchEvent&&typeof CustomEvent==='function')document.dispatchEvent(new CustomEvent('hunt:unavailable'));if(overlayMotion){overlayMotion.destroy();overlayMotion=null;}container.innerHTML=overlay?'<div class="overlay-error">'+esc(title)+'<p>'+esc(message)+'</p></div>':'<div class="access-screen"><div><span class="eyebrow">Thor’s Hall · Bonus Hunts</span><h1>'+esc(title)+'</h1><p>'+esc(message)+'</p>'+(login?'<a class="button primary" href="/">Return home</a>':'')+'</div></div>';fitOverlay();}
   async function poll(){
     if(inFlight || (!overlay && document.hidden))return;
     clearTimeout(timer);var interval=overlay?3000:5000;

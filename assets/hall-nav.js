@@ -82,7 +82,7 @@
   login.addEventListener('click',e=>{
     if(confirming || !loginConfigured){
       e.preventDefault();
-      if(!loginConfigured)message(t('Twitch sign-in is temporarily unavailable.','Twitch innskráning er ekki tiltæk.'));
+      if(!loginConfigured)message(t('Twitch sign-in is temporarily unavailable.','Innskráning með Twitch er ekki tiltæk.'));
       return;
     }
     login.href=signInUrl();
@@ -92,7 +92,7 @@
   else if(callback && destination!=='/bonus-hunt'){
     const errors={
       failed:t('Twitch sign-in failed. Please try again.','Innskráning mistókst. Reyndu aftur.'),
-      unavailable:t('Twitch sign-in is temporarily unavailable.','Twitch innskráning er ekki tiltæk.'),
+      unavailable:t('Twitch sign-in is temporarily unavailable.','Innskráning með Twitch er ekki tiltæk.'),
       expired:t('Your sign-in link expired. Please try again.','Innskráning rann út. Reyndu aftur.'),
       cancelled:t('Twitch sign-in was cancelled.','Hætt var við innskráningu.')
     };
@@ -294,7 +294,7 @@
     const done=await json(auth+'?action=logout',{method:'POST',headers:{'X-Thorshall-Request':'twitch-session'}});
     logout.disabled=false;
     if(!done?.ok){
-      info.textContent=t('Sign out failed. Try again.','Útskráning mistókst.');
+      info.textContent=t('Could not sign out. Try again.','Útskráning mistókst.');
       if(!document.hidden)session();
       return;
     }

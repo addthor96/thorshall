@@ -64,7 +64,7 @@ small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
 </style>
   <link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-footer">
   <link rel="stylesheet" href="/assets/hall-profile.css?v=20261222-pair">
-  <script defer src="/assets/hall-nav.js?v=20261222-names"></script>
+  <script defer src="/assets/hall-nav.js?v=20261222-copy"></script>
   <script defer src="/assets/hall-profile.js?v=20261222-names"></script>
   <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -72,7 +72,7 @@ small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
 </head>
 <body data-hall-page="Calculator">
 <!--hall:header-->
-<header id="th-head" lang="en"><div class="th-bar"><a class="th-brand" href="/" aria-label="Thor’s Hall"><img src="/img/hall-hammer.png" srcset="/favicon-96x96.png 96w, /android-chrome-192x192.png 192w" sizes="54px" width="54" height="54" alt=""><span>THOR’S HALL</span></a><nav id="th-links" aria-label="Main navigation"><a href="/">Home</a><a href="/leaderboard">Leaderboard</a><a href="/bonus-hunt">Bonus hunts</a><a href="/contact">Contact</a></nav><div class="th-right"><a id="th-channel" data-status="unknown" href="https://www.twitch.tv/4ddthor" target="_blank" rel="noopener noreferrer" title="4ddthor · Twitch"><i aria-hidden="true"></i><span>Twitch</span></a><a class="th-auth" href="/.netlify/functions/hunt-twitch?action=login&amp;return=%2F" id="th-login" title="Sign in with Twitch"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M5 2 2 6v14h5v3l4-3h4l6-6V2zm1.5 1.8H19V13l-3 3h-4l-3 3v-3H6.5zM11 7h1.7v5H11zm4.2 0h1.7v5h-1.7z"/></svg><span>Sign in with Twitch</span></a><details id="th-account" hidden><summary><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-8 16-8 16 0"/></g></svg><span></span><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></summary><div class="th-list"><span id="th-user-name"></span><span id="th-user-id" hidden></span><a href="/bonus-hunt">My predictions</a><button type="button" id="th-logout">Sign out</button><small role="status"></small></div></details><button type="button" id="th-admin" hidden>Admin</button><span id="th-owner-notice" class="th-owner-notice" hidden role="status"></span></div></div></header>
+<header id="th-head" lang="en"><div class="th-bar"><a class="th-brand" href="/" aria-label="Thor’s Hall"><img src="/img/hall-hammer.png" srcset="/favicon-96x96.png 96w, /android-chrome-192x192.png 192w" sizes="54px" width="54" height="54" alt=""><span>THOR’S HALL</span></a><nav id="th-links" aria-label="Main navigation"><a href="/">Home</a><a href="/leaderboard">Leaderboard</a><a href="/bonus-hunt">Bonus Hunts</a><a href="/contact">Contact</a></nav><div class="th-right"><a id="th-channel" data-status="unknown" href="https://www.twitch.tv/4ddthor" target="_blank" rel="noopener noreferrer" title="4ddthor · Twitch"><i aria-hidden="true"></i><span>Twitch</span></a><a class="th-auth" href="/.netlify/functions/hunt-twitch?action=login&amp;return=%2F" id="th-login" title="Sign in with Twitch"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M5 2 2 6v14h5v3l4-3h4l6-6V2zm1.5 1.8H19V13l-3 3h-4l-3 3v-3H6.5zM11 7h1.7v5H11zm4.2 0h1.7v5h-1.7z"/></svg><span>Sign in with Twitch</span></a><details id="th-account" hidden><summary><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-8 16-8 16 0"/></g></svg><span></span><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></summary><div class="th-list"><span id="th-user-name"></span><span id="th-user-id" hidden></span><a href="/bonus-hunt">My predictions</a><button type="button" id="th-logout">Sign out</button><small role="status"></small></div></details><button type="button" id="th-admin" hidden>Admin</button><span id="th-owner-notice" class="th-owner-notice" hidden role="status"></span></div></div></header>
 <!--/hall:header-->
 
 <div class="wrap">
@@ -84,7 +84,7 @@ small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
 </section>
 <section class="section">
 <h2>Choose Calculator</h2>
-<p>Pick a tool below. The calculator changes on this same page.</p>
+<p>Choose a tool below to open it on this page.</p>
 <div class="tool-switch">
 <select id="toolSelect">
 <option value="hunt">Bonus Hunt End-Balance Calculator</option>
@@ -108,7 +108,7 @@ small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
 <h2>Bonus Hunt End-Balance Calculator</h2>
 <div class="calc-grid">
 <div class="panel">
-<div class="field"><label>Starting balance</label><input id="hunt_start" min="0" step="0.01" type="number" value="50000"/><small>The balance you want the saved bonuses to reach back to.</small></div>
+<div class="field"><label>Starting balance</label><input id="hunt_start" min="0" step="0.01" type="number" value="50000"/><small>The starting balance you want to recover from your saved bonuses.</small></div>
 <div class="field"><label>Number of bonuses</label><input id="hunt_count" min="1" step="1" type="number" value="20"/></div>
 <div class="field"><label>Average bet size</label><input id="hunt_bet" min="0" step="0.01" type="number" value="55"/></div>
 <div class="field"><label>Multiplier required</label><input id="hunt_required" readonly="" type="text" value="0.00x"/><small>Starting balance ÷ number of bonuses ÷ average bet size.</small></div>
@@ -128,12 +128,12 @@ small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
 <div class="panel">
 <div class="field"><label>Deposit amount</label><input id="wag_dep" min="0" step="0.01" type="number" value="100"/></div>
 <div class="field"><label>Bonus percentage</label><input id="wag_pct" min="0" step="0.1" type="number" value="250"/></div>
-<div class="field"><label>Max bonus cap</label><input id="wag_cap" min="0" step="0.01" type="number" value="1000"/></div>
+<div class="field"><label>Maximum bonus</label><input id="wag_cap" min="0" step="0.01" type="number" value="1000"/></div>
 <div class="field"><label>Wagering requirement</label><input id="wag_x" min="0" step="0.1" type="number" value="40"/></div>
 <div class="field"><label>Wagering applies to</label><select id="wag_base"><option selected="" value="bonus">Bonus only</option><option value="depositBonus">Deposit + bonus</option></select></div>
 <div class="field"><label>Wagering completed</label><input id="wag_done" min="0" step="0.01" type="number" value="0"/></div>
 <div class="field"><label>Average bet size</label><input id="wag_bet" min="0" step="0.01" type="number" value="1"/></div>
-<div class="field"><label>Max allowed bet</label><input id="wag_maxbet" min="0" step="0.01" type="number" value="5"/></div>
+<div class="field"><label>Maximum allowed bet</label><input id="wag_maxbet" min="0" step="0.01" type="number" value="5"/></div>
 </div>
 <div class="panel"><h3>Results</h3><div class="results">
 <div class="result-box"><strong>Bonus amount</strong><div class="result-value" id="wag_bonus">$0.00</div></div>
@@ -141,7 +141,7 @@ small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
 <div class="result-box best"><strong>Remaining wagering</strong><div class="result-value" id="wag_remain">$0.00</div></div>
 <div class="result-box"><strong>Estimated bets/spins left</strong><div class="result-value" id="wag_spins">0</div></div>
 <div class="result-box"><strong>Progress</strong><div class="result-value" id="wag_progress">0%</div></div>
-</div><div class="warning" id="wag_warn">Estimate only. Check max bet, max cashout, expiry, and restricted games.</div></div>
+</div><div class="warning" id="wag_warn">Estimate only. Check the maximum bet, cashout limit, expiry date and restricted games.</div></div>
 </div>
 </section>
 <section class="section tool-panel" id="tool-ev">
@@ -154,7 +154,7 @@ small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
 <div class="field"><label>Wagering applies to</label><select id="ev_base"><option selected="" value="bonus">Bonus only</option><option value="depositBonus">Deposit + bonus</option></select></div>
 <div class="field"><label>Game RTP %</label><input id="ev_rtp" max="100" min="0" step="0.1" type="number" value="96"/></div>
 <div class="field"><label>Average bet size</label><input id="ev_bet" min="0" step="0.01" type="number" value="1"/></div>
-<div class="field"><label>Max cashout cap</label><input id="ev_cap" min="0" step="0.01" type="number" value="0"/></div>
+<div class="field"><label>Maximum cashout</label><input id="ev_cap" min="0" step="0.01" type="number" value="0"/></div>
 </div>
 <div class="panel"><h3>Results</h3><div class="results">
 <div class="result-box"><strong>Total wagering</strong><div class="result-value" id="ev_total">$0.00</div></div>
@@ -162,16 +162,16 @@ small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
 <div class="result-box best" id="ev_box"><strong>Rough bonus EV</strong><div class="result-value" id="ev_result">$0.00</div></div>
 <div class="result-box"><strong>Break-even RTP</strong><div class="result-value" id="ev_be">0%</div></div>
 <div class="result-box"><strong>Estimated bets/spins</strong><div class="result-value" id="ev_spins">0</div></div>
-</div><div class="warning" id="ev_warn">Estimate only. Variance can still lose badly.</div></div>
+</div><div class="warning" id="ev_warn">Estimate only. Actual results can vary widely.</div></div>
 </div>
 </section>
 <section class="section tool-panel" id="tool-country">
 <h2>Crypto Casino Country Checker</h2>
 <div class="calc-grid">
 <div class="panel">
-<div class="field"><label>Choose country</label><select id="country_select"><option value="">Select country...</option><option>Australia</option><option>Austria</option><option>Brazil</option><option>Canada</option><option>El Salvador</option><option>France</option><option>Germany</option><option>Iceland</option><option>India</option><option>Mexico</option><option>Netherlands</option><option>New Zealand</option><option>Norway</option><option>Peru</option><option>Spain</option><option>United Kingdom</option><option>United States</option></select></div>
-<div class="field"><label>Or type country / region</label><input id="country_input" placeholder="Example: United States, Ontario, Mexico" type="text"/></div>
-<div class="warning">Informational only. Do not use VPN/proxy to bypass restrictions.</div>
+<div class="field"><label>Choose country</label><select id="country_select"><option value="">Select a country…</option><option>Australia</option><option>Austria</option><option>Brazil</option><option>Canada</option><option>El Salvador</option><option>France</option><option>Germany</option><option>Iceland</option><option>India</option><option>Mexico</option><option>Netherlands</option><option>New Zealand</option><option>Norway</option><option>Peru</option><option>Spain</option><option>United Kingdom</option><option>United States</option></select></div>
+<div class="field"><label>Or enter a country or region</label><input id="country_input" placeholder="Example: United States, Ontario, Mexico" type="text"/></div>
+<div class="warning">Informational only. Do not use a VPN or proxy to bypass restrictions.</div>
 </div>
 <div class="panel"><h3>Result</h3>
 <div class="result-box"><div class="status unknown" id="country_status">CHECK</div><div class="result-value" id="country_title">Select a country</div><p id="country_text">Choose a country to see a basic risk signal.</p></div>
@@ -195,7 +195,7 @@ small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
 <div class="result-box"><strong>Fees / adjustments</strong><div class="result-value" id="cr_feeout">$0.00</div></div>
 <div class="result-box best"><strong>Creator payout estimate</strong><div class="result-value" id="cr_out">$0.00</div></div>
 <div class="result-box"><strong>Manager payout estimate</strong><div class="result-value" id="cr_manout">$0.00</div></div>
-<div class="result-box"><strong>Site remaining</strong><div class="result-value" id="cr_site">$0.00</div></div>
+<div class="result-box"><strong>Remaining site share</strong><div class="result-value" id="cr_site">$0.00</div></div>
 <div class="result-box"><strong>Creator payout per player</strong><div class="result-value" id="cr_per">$0.00</div></div>
 </div><div class="warning">Creators are paid from affiliate commission, not raw NGR or wagered volume.</div></div>
 </div>
@@ -219,7 +219,7 @@ small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
 </section>
 <section class="section">
 <h2>Before You Use Rainbet</h2>
-<p>Use the calculators first, then check the full Rainbet review and Thor's Hall live partner stats before signing up.</p>
+<p>Use the calculators to explore estimates. Check Rainbet’s current terms and eligibility requirements before signing up.</p>
 <div class="hero-actions">
 <a class="btn" href="/info">Watch the wallet guides</a>
 
@@ -259,20 +259,20 @@ function calcWagering(){
  const bonus=cap>0?Math.min(dep*pct/100,cap):dep*pct/100; const base=document.getElementById("wag_base").value==="depositBonus"?dep+bonus:bonus;
  const total=base*x, remain=Math.max(0,total-done), spins=bet>0?Math.ceil(remain/bet):0, progress=total>0?clamp(done/total*100,0,100):100;
  document.getElementById("wag_bonus").textContent=money(bonus); document.getElementById("wag_total").textContent=money(total); document.getElementById("wag_remain").textContent=money(remain); document.getElementById("wag_spins").textContent=spins.toLocaleString(); document.getElementById("wag_progress").textContent=progress.toFixed(1)+"%";
- const w=document.getElementById("wag_warn"); w.className="warning"; w.textContent=maxbet>0&&bet>maxbet?"Warning: average bet is higher than max allowed bet. This can void bonuses.":"Estimate only. Check max bet, max cashout, expiry, and restricted games.";
+ const w=document.getElementById("wag_warn"); w.className="warning"; w.textContent=maxbet>0&&bet>maxbet?"Your average bet exceeds the maximum allowed bet. This can void bonuses.":"Estimate only. Check the maximum bet, cashout limit, expiry date and restricted games.";
 }
 function calcEV(){
  const dep=val("ev_dep"), bonus=val("ev_bonus"), x=val("ev_x"), rtp=clamp(val("ev_rtp"),0,100), bet=val("ev_bet"), cap=val("ev_cap");
  const base=document.getElementById("ev_base").value==="depositBonus"?dep+bonus:bonus; const total=base*x; const loss=total*((100-rtp)/100); const ev=bonus-loss; const spins=bet>0?Math.ceil(total/bet):0; const be=total>0?clamp(100-(bonus/total*100),0,100):0;
  document.getElementById("ev_total").textContent=money(total); document.getElementById("ev_loss").textContent=money(loss); document.getElementById("ev_result").textContent=money(ev); document.getElementById("ev_be").textContent=be.toFixed(2)+"%"; document.getElementById("ev_spins").textContent=spins.toLocaleString();
- document.getElementById("ev_box").className=ev>=0?"result-box best":"result-box bad"; const w=document.getElementById("ev_warn"); w.className=ev>=0?"warning ok":"warning"; w.textContent=cap>0&&cap<dep+bonus?"Warning: max cashout cap may heavily limit upside.":(ev>=0?"Rough EV looks positive before variance and restrictions.":"Rough EV looks negative from these inputs.");
+ document.getElementById("ev_box").className=ev>=0?"result-box best":"result-box bad"; const w=document.getElementById("ev_warn"); w.className=ev>=0?"warning ok":"warning"; w.textContent=cap>0&&cap<dep+bonus?"The cashout limit may reduce your winnings.":(ev>=0?"Rough EV looks positive before variance and restrictions.":"Rough EV looks negative from these inputs.");
 }
 const restricted={"united states":"Rainbet terms list the United States and territories as restricted.","usa":"Rainbet terms list the United States and territories as restricted.","us":"Rainbet terms list the United States and territories as restricted.","france":"Rainbet terms list France as restricted.","netherlands":"Rainbet terms list the Netherlands and related territories as restricted.","australia":"Rainbet terms list Australia as restricted.","austria":"Rainbet terms list Austria as restricted.","germany":"Rainbet terms list Germany as restricted.","united kingdom":"Rainbet terms list the United Kingdom as restricted.","uk":"Rainbet terms list the United Kingdom as restricted.","spain":"Rainbet terms list Spain as restricted."};
 const likely={"brazil":"Public availability guides commonly list Brazil as available, but verify first.","mexico":"Public availability guides commonly list Mexico as available, but verify first.","new zealand":"Public availability guides commonly list New Zealand as available, but verify first.","peru":"Public availability guides commonly list Peru as available, but verify first.","el salvador":"Public availability guides commonly list El Salvador as available, but verify first.","india":"Public availability guides commonly list India as available, but local rules can vary."};
-const caution={"canada":"Canada depends on province. Ontario is higher-risk/restricted. Check manually.","ontario":"Ontario is high-risk for platform restrictions. Check manually.","iceland":"Iceland needs manual verification for local rules and platform checks.","norway":"Norway has strict gambling rules. Check manually.","sweden":"Sweden has regulated gambling rules. Check manually."};
+const caution={"canada":"Availability in Canada depends on the province. Ontario is higher-risk/restricted. Check manually.","ontario":"Ontario is high-risk for platform restrictions. Check manually.","iceland":"Iceland needs manual verification for local rules and platform checks.","norway":"Norway has strict gambling rules. Check manually.","sweden":"Sweden has regulated gambling rules. Check manually."};
 function norm(s){return(s||"").toLowerCase().trim().replace(/\./g,"").replace(/\s+/g," ")}
 function setCountry(type,title,text){const b=document.getElementById("country_status");b.className="status "+type;b.textContent=type==="allowed"?"LIKELY":type==="restricted"?"RESTRICTED":type==="caution"?"CHECK":"UNKNOWN";document.getElementById("country_title").textContent=title;document.getElementById("country_text").textContent=text;}
-function calcCountry(){const key=norm(document.getElementById("country_input").value)||norm(document.getElementById("country_select").value);if(!key){setCountry("unknown","Select a country","Choose a country to see a basic risk signal.");return}if(restricted[key])setCountry("restricted","High risk / restricted",restricted[key]);else if(likely[key])setCountry("allowed","Likely available, still verify",likely[key]);else if(caution[key])setCountry("caution","Check manually first",caution[key]);else setCountry("unknown","Unknown / not enough data","Check Rainbet terms, local laws, KYC, and payment availability manually.");}
+function calcCountry(){const key=norm(document.getElementById("country_input").value)||norm(document.getElementById("country_select").value);if(!key){setCountry("unknown","Select a country","Choose a country to see a basic risk signal.");return}if(restricted[key])setCountry("restricted","High risk / restricted",restricted[key]);else if(likely[key])setCountry("allowed","Likely available. Verify first.",likely[key]);else if(caution[key])setCountry("caution","Check manually first",caution[key]);else setCountry("unknown","Unknown / not enough data","Check Rainbet terms, local laws, KYC, and payment availability manually.");}
 function calcCreator(){const ngr=val("cr_ngr"), aff=val("cr_aff"), cr=clamp(val("cr_creator"),0,100), mg=clamp(val("cr_manager"),0,100), feesp=clamp(val("cr_fees"),0,100), players=Math.max(0,parseInt(document.getElementById("cr_players").value)||0);const gross=ngr*aff/100, fees=gross*feesp/100, pool=Math.max(0,gross-fees), creator=pool*cr/100, manager=pool*mg/100, site=Math.max(0,pool-creator-manager), per=players>0?creator/players:0;document.getElementById("cr_gross").textContent=money(gross);document.getElementById("cr_feeout").textContent=money(fees);document.getElementById("cr_out").textContent=money(creator);document.getElementById("cr_manout").textContent=money(manager);document.getElementById("cr_site").textContent=money(site);document.getElementById("cr_per").textContent=money(per);}
 function calcCommission(){const ngr=val("rb_ngr"), tier=val("rb_tier"), cr=clamp(val("rb_creator"),0,100), mg=clamp(val("rb_manager"),0,100);const gross=ngr*tier/100, creator=gross*cr/100, manager=gross*mg/100, keep=Math.max(0,gross-creator-manager);document.getElementById("rb_gross").textContent=money(gross);document.getElementById("rb_cr").textContent=money(creator);document.getElementById("rb_mg").textContent=money(manager);document.getElementById("rb_keep").textContent=money(keep);}
 ["hunt_start","hunt_count","hunt_bet","hunt_vol"].forEach(id=>document.getElementById(id).addEventListener("input",calcHunt));
@@ -287,7 +287,7 @@ calcHunt();calcWagering();calcEV();calcCountry();calcCreator();calcCommission();
 
 <div class="th-sub-links"><a href="/contact">Contact</a><a href="/join?src=calculator&amp;campaign=thorshall" rel="nofollow noopener sponsored" target="_blank">Join Rainbet · Affiliate link</a></div>
 <!--hall:footer-->
-<footer id="th-foot"><div class="th-foot-in"><div class="th-foot-top"><nav aria-label="Socials" id="th-social"><a href="https://www.twitch.tv/4ddthor" target="_blank" rel="noopener noreferrer" aria-label="Twitch" title="Twitch"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M5 2 2 6v14h5v3l4-3h4l6-6V2zm1.5 1.8H19V13l-3 3h-4l-3 3v-3H6.5zM11 7h1.7v5H11zm4.2 0h1.7v5h-1.7z"/></svg></a><a href="https://www.youtube.com/@AddThor" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="YouTube"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M23 7.3a3.5 3.5 0 0 0-2.4-2.5C18.4 4.2 12 4.2 12 4.2s-6.4 0-8.6.6A3.5 3.5 0 0 0 1 7.3C.5 9.2.5 12 .5 12s0 2.8.5 4.7a3.5 3.5 0 0 0 2.4 2.5c2.2.6 8.6.6 8.6.6s6.4 0 8.6-.6a3.5 3.5 0 0 0 2.4-2.5c.5-1.9.5-4.7.5-4.7s0-2.8-.5-4.7ZM10 8.5v7l6-3.5z"/></svg></a><a href="https://www.instagram.com/addthor/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/></g><circle cx="17.5" cy="6.8" r="1.2" fill="currentColor"/></svg></a></nav><div class="th-notices"><div class="th-support"><span class="th-responsible">Gamble Responsibly <span class="th-age">+18</span></span> <a href="https://www.gamblingtherapy.org/" target="_blank" rel="noopener noreferrer">support available at Gambling Therapy<svg width="14" height="14" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h7v7M21 3 10 14M10 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5"/></svg></a></div><a href="/affiliate-disclosure">Affiliate disclosure</a></div></div></div></footer>
+<footer id="th-foot"><div class="th-foot-in"><div class="th-foot-top"><nav aria-label="Socials" id="th-social"><a href="https://www.twitch.tv/4ddthor" target="_blank" rel="noopener noreferrer" aria-label="Twitch" title="Twitch"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M5 2 2 6v14h5v3l4-3h4l6-6V2zm1.5 1.8H19V13l-3 3h-4l-3 3v-3H6.5zM11 7h1.7v5H11zm4.2 0h1.7v5h-1.7z"/></svg></a><a href="https://www.youtube.com/@AddThor" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="YouTube"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M23 7.3a3.5 3.5 0 0 0-2.4-2.5C18.4 4.2 12 4.2 12 4.2s-6.4 0-8.6.6A3.5 3.5 0 0 0 1 7.3C.5 9.2.5 12 .5 12s0 2.8.5 4.7a3.5 3.5 0 0 0 2.4 2.5c2.2.6 8.6.6 8.6.6s6.4 0 8.6-.6a3.5 3.5 0 0 0 2.4-2.5c.5-1.9.5-4.7.5-4.7s0-2.8-.5-4.7ZM10 8.5v7l6-3.5z"/></svg></a><a href="https://www.instagram.com/addthor/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/></g><circle cx="17.5" cy="6.8" r="1.2" fill="currentColor"/></svg></a></nav><div class="th-notices"><div class="th-support"><span class="th-responsible">Gamble Responsibly <span class="th-age">+18</span></span> <a href="https://www.gamblingtherapy.org/" target="_blank" rel="noopener noreferrer">Support available at Gambling Therapy<svg width="14" height="14" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3h7v7M21 3 10 14M10 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5"/></svg></a></div><a href="/affiliate-disclosure">Affiliate Disclosure</a></div></div></div></footer>
 <!--/hall:footer-->
 </body>
 </html>

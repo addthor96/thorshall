@@ -19,9 +19,9 @@ function renderAdminPage() {
   <link rel="stylesheet" href="/assets/admin.css?v=20261222-stable">
   <link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-names">
   <link rel="stylesheet" href="/assets/hall-profile.css?v=20261222-pair">
-  <script defer src="/assets/hall-nav.js?v=20261222-names"></script>
+  <script defer src="/assets/hall-nav.js?v=20261222-copy"></script>
   <script defer src="/assets/hall-profile.js?v=20261222-names"></script>
-  <script src="/assets/admin.js?v=20261222-reports" defer></script>
+  <script src="/assets/admin.js?v=20261222-copy" defer></script>
   <script src="/assets/rainbet-tips.js?v=20261221-paste2" defer></script>
   <script src="/assets/admin-giveaways.js?v=20261222-review" defer></script>
 </head>
@@ -54,7 +54,7 @@ function renderAdminPage() {
       <section class="tools-section" aria-labelledby="tools-title">
         <div class="section-toolbar"><div><h2 id="tools-title">Tools</h2></div></div>
         <div class="tools-grid">
-          <a class="tool-card" href="${workspace}?view=hunts"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 15l3-4 3 2 4-6M7 7h2"/></svg></span><div><strong>Bonus hunts</strong><p>Hunts &amp; stream overlay</p></div><span class="tool-arrow" aria-hidden="true">→</span></a>
+          <a class="tool-card" href="${workspace}?view=hunts"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 15l3-4 3 2 4-6M7 7h2"/></svg></span><div><strong>Bonus Hunts</strong><p>Hunts &amp; stream overlay</p></div><span class="tool-arrow" aria-hidden="true">→</span></a>
           <a class="tool-card" href="#campaigns-title"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M17 13a5 5 0 0 1 4 5v3"/></svg></span><div><strong>Partners</strong><p>Campaigns &amp; payments</p></div><span class="tool-arrow" aria-hidden="true">↓</span></a>
           <a class="tool-card" href="/gsc-dashboard"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6M7 11l2-3 3 2"/></svg></span><div><strong>Search performance</strong><p>Google Search Console</p></div><span class="tool-arrow" aria-hidden="true">→</span></a>
           <a class="tool-card" href="https://app.netlify.com/projects/gentle-mandazi-f0e944/forms" rel="noreferrer"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span><div><strong>Forms</strong><p>Applications &amp; clicks</p></div><span class="tool-arrow" aria-hidden="true">↗</span></a>
