@@ -7,22 +7,35 @@ const path = require('node:path');
 const {pages, render, homeIdentity} = require('../netlify/lib/render-hall.cjs');
 const {standings, renderRewards, renderStandings} = require('../netlify/lib/hall-rewards.cjs');
 const read = name => fs.readFileSync(path.join(__dirname,'..',name), 'utf8');
-test('only an explicit art preview changes the three scenes and their navigation',()=>{
+test('hunt and vault artwork load by default, while the old art and shoreline trial are opt-in',()=>{
+  const styles=read('assets/hall-preview.css');
+  for(const [page, selector, art] of [
+    ['leaderboard.html','#hall-ranking','hall-vault.jpg'],
+    ['bonus-hunt.html','.hunt-gallery-page','hall-journey.jpg']
+  ]){
+    assert.match(read(page),/<link rel="stylesheet" href="\/assets\/hall-preview\.css\?v=/);
+    const start=styles.indexOf('html:not([data-hall-preview="0"]) '+selector+'::before {');
+    assert.ok(start>=0,page);
+    assert.ok(styles.slice(start,styles.indexOf('}',start)).includes('/img/'+art),art);
+    assert.ok(fs.statSync(path.join(__dirname,'..','img',art)).size>0);
+  }
+  assert.doesNotMatch(read('index.html'),/hall-preview\.css/);
   for (const page of ['index.html','leaderboard.html','bonus-hunt.html']) {
     const flag = read(page).match(/<script>([^<]*dataset\.hallPreview[^<]*)<\/script>/)?.[1];
     assert.ok(flag,page);
-    for(const search of ['', '?preview=0', '?preview=1']) {
+    for(const search of ['', '?preview=0', '?preview=1','?preview=other','?twitch=connected']) {
       const dataset={};
       vm.runInNewContext(flag,{URLSearchParams,location:{search},document:{documentElement:{dataset}}});
       const on = search==='?preview=1';
-      assert.equal(dataset.hallPreview,on?'1':undefined);
+      const classic=page!=='index.html' && search==='?preview=0';
+      assert.equal(dataset.hallPreview,on?'1':classic?'0':undefined);
       const paths=['/','/leaderboard','/bonus-hunt','/contact','/.netlify/functions/hunt-twitch?action=login'];
       const links=paths.map(href=>({href,getAttribute(){return this.href}}));
       const stub={addEventListener(){},querySelectorAll(sel){return sel.includes('#th-links')?links:[]},
         setAttribute(){},querySelector(){return {...stub}}};
       vm.runInNewContext(read('assets/hall-nav.js'),{location:new URL('https://thorshall.gg/'+search),
         document:{...stub,documentElement:{dataset},hidden:true,getElementById:id=>id==='th-head'?stub:null},
-        window:{...stub},URL,URLSearchParams});
+        window:{...stub},history:{replaceState(){}},URL,URLSearchParams});
       assert.deepEqual(links.map(l=>l.href),paths.map((p,i)=>on&&i<3?p+'?preview=1':p));
     }
   }

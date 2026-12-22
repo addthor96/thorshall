@@ -314,6 +314,7 @@
     nodes.refresh = element('button', 'prediction-refresh', 'Refresh predictions'); nodes.refresh.type = 'button';
     append(standingsHeader, nodes.count, nodes.refresh);
     var feed = element('section', 'prediction-feed'); feed.setAttribute('aria-labelledby', 'prediction-feed-title');
+    nodes.feed = feed;
     var feedHeading = element('div', 'prediction-feed-heading');
     var feedTitle = element('h3', '', 'Every prediction'); feedTitle.id = 'prediction-feed-title';
     nodes.scrollToggle = element('button', 'prediction-scroll-toggle', 'Pause scrolling'); nodes.scrollToggle.type = 'button'; nodes.scrollToggle.hidden = true;
@@ -322,7 +323,9 @@
     nodes.feedViewport.setAttribute('role', 'region'); nodes.feedViewport.setAttribute('aria-label', 'All predictions, in entry order. Scroll to browse.');
     nodes.feedList = element('ol', 'prediction-feed-list');
     nodes.feedEmpty = element('div', 'prediction-feed-empty');
-    append(nodes.feedEmpty, element('strong', '', 'The first guess starts it.'), element('span', '', 'Saved predictions will appear here as viewers enter.'));
+    nodes.emptyTitle = element('strong');
+    nodes.emptyNote = element('span');
+    append(nodes.feedEmpty, nodes.emptyTitle, nodes.emptyNote);
     append(nodes.feedViewport, nodes.feedList, nodes.feedEmpty); append(feed, feedHeading, nodes.feedViewport);
     var results = element('section', 'prediction-results');
     results.setAttribute('aria-label', 'Prediction podium for ' + context.hunt.title); results.setAttribute('data-hunt-id', context.hunt.id);
@@ -433,6 +436,11 @@
     nodes.cancel.hidden = !state.editing; nodes.cancel.disabled = locked || !!state.pending;
     nodes.refresh.disabled = locked;
     nodes.count.textContent = data ? data.count + (data.count === 1 ? ' prediction' : ' predictions') : state.loading ? 'Loading predictions…' : 'Predictions unavailable';
+    // An unavailable roster is different from an empty one. Never invite guesses after closing.
+    nodes.results.hidden = nodes.feed.hidden = !data;
+    nodes.emptyTitle.textContent = !data ? '' : isOpen ? 'The first guess starts it.' : 'No predictions were submitted.';
+    nodes.emptyNote.textContent = isOpen ? 'Saved predictions will appear here as viewers enter.' : '';
+    nodes.emptyNote.hidden = !isOpen;
     nodes.mine.hidden = !mine;
     if (mine) {
       nodes.mineTitle.textContent = isOpen ? 'Your prediction' : 'Your locked prediction';
@@ -443,7 +451,7 @@
     nodes.edit.hidden = !mine || !isOpen || state.editing || !revision(mine.revision);
     nodes.edit.disabled = locked || !!state.pending;
     nodes.closed.hidden = !data || isOpen || !!mine;
-    nodes.closed.textContent = complete ? 'Predictions are closed. The final podium is shown here.' : data && data.message ? data.message : 'Predictions are closed for this hunt. Check back for the final podium.';
+    nodes.closed.textContent = complete ? data && data.count ? 'Predictions are closed. The final podium is shown here.' : 'Predictions are closed for this hunt.' : data && data.message ? data.message : 'Predictions are closed for this hunt. Check back for the final podium.';
     nodes.message.textContent = state.error || state.notice || state.authMessage || (!data && state.loading ? 'Loading predictions…' : '');
     nodes.message.dataset.state = state.error ? 'error' : state.notice ? 'success' : state.authMessage ? 'info' : 'loading';
     nodes.places.forEach(function (place, index) {

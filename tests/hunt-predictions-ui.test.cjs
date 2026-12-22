@@ -84,10 +84,16 @@ test('a transient first request recovers automatically for current and completed
     await app.view('hunt-a', status);
     assert.equal(app.byClass('prediction-badge')[0].textContent, 'Unavailable');
     assert.equal(app.byClass('prediction-intro')[0].textContent, 'Predictions are temporarily unavailable.');
+    assert.equal(app.byClass('prediction-feed')[0].hidden,true);
+    assert.equal(app.byClass('prediction-results')[0].hidden,true);
+    assert.doesNotMatch(app.text(),/first guess starts|No predictions were submitted/);
     assert.deepEqual([...app.timers.values()].map(timer => timer.ms), [5000]);
     await app.tick(5000);
     assert.equal(reads, 2);
     assert.equal(app.byClass('prediction-badge')[0].textContent, status === 'complete' ? 'Finished' : 'Open');
+    assert.equal(app.byClass('prediction-feed')[0].hidden,false);
+    assert.equal(app.byClass('prediction-results')[0].hidden,false);
+    assert.match(app.text(),status === 'complete' ? /No predictions were submitted/ : /first guess starts/);
     assert.deepEqual([...app.timers.values()].map(timer => timer.ms), status === 'complete' ? [] : [60000]);
   }
 });
@@ -279,8 +285,23 @@ test('completed results render safe text and refresh only when the final revisio
   assert.equal(app.byClass('prediction-place-3')[0].children[0].children[2].hidden, true);
   await app.view('hunt-a', 'complete'); assert.equal(app.calls.length, 1); await app.view('hunt-a', 'complete', 'v2'); assert.equal(app.calls.length, 2);
   empty = true; await app.view('hunt-a', 'complete', 'v3');
+  assert.match(app.text(),/No predictions were submitted/);
+  assert.doesNotMatch(app.text(),/first guess starts|as viewers enter|final podium is shown/);
   assert.deepEqual(app.byClass('prediction-winner-name').map(node => node.textContent), ['No entry', 'No entry', 'No entry']);
   assert.ok(app.byClass('prediction-winner-guess').every(node => node.hidden)); assert.ok(app.byClass('prediction-winner-difference').every(node => node.hidden));
+});
+
+test('an empty roster only invites guesses while open, including during the first load', async () => {
+  const wait = deferred();
+  const app = await start(() => wait.promise);
+  await app.view();
+  assert.equal(app.byClass('prediction-feed')[0].hidden,true);
+  assert.doesNotMatch(app.text(),/first guess starts|No predictions were submitted/);
+  wait.resolve(response(summary())); await app.settle();
+  assert.match(app.text(),/first guess starts/);
+  await app.view('hunt-a','collecting','v2','hunt-a',{ accepting:false, closedAt:'2026-11-19T02:00:00.000Z' });
+  assert.doesNotMatch(app.text(),/first guess starts|as viewers enter/);
+  assert.match(app.text(),/No predictions were submitted/);
 });
 
 test('privacy loss discards cached names, drafts and delayed responses', async () => {

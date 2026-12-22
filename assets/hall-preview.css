@@ -1,11 +1,11 @@
-/* Opt-in art direction. Keep the original backgrounds on all ordinary links. */
-html[data-hall-preview="1"] .hunt-gallery-page {
+/* Default scenes on both pages. Use ?preview=0 to compare the previous artwork. */
+html:not([data-hall-preview="0"]) .hunt-gallery-page {
   isolation:isolate;
   --archive-height:clamp(150px,15vw,245px);
   --archive-middle:calc(85px + var(--archive-height) / 2);
   background:#09131d;
 }
-html[data-hall-preview="1"] .hunt-gallery-page::before {
+html:not([data-hall-preview="0"]) .hunt-gallery-page::before {
   content:"";
   display:block;
   position:fixed;
@@ -18,8 +18,8 @@ html[data-hall-preview="1"] .hunt-gallery-page::before {
     url("/img/hall-journey.jpg") 10% calc(var(--archive-middle) - max(178px,30vw)) / max(100%,595px) auto no-repeat;
   filter:blur(1.4px);
 }
-html[data-hall-preview="1"] .hunt-gallery-page .viewer-shell {padding-top:0}
-html[data-hall-preview="1"] #hunt-view > h1.sr-only {
+html:not([data-hall-preview="0"]) .hunt-gallery-page .viewer-shell {padding-top:0}
+html:not([data-hall-preview="0"]) #hunt-view > h1.sr-only {
   position:relative;
   display:flex;
   justify-content:center;
@@ -34,8 +34,8 @@ html[data-hall-preview="1"] #hunt-view > h1.sr-only {
   text-shadow:0 2px 7px #020912,0 0 28px #061325;
   color:#ffe3a6;
 }
-html[data-hall-preview="1"] #hunt-view > h1.sr-only::before,
-html[data-hall-preview="1"] #hunt-view > h1.sr-only::after {
+html:not([data-hall-preview="0"]) #hunt-view > h1.sr-only::before,
+html:not([data-hall-preview="0"]) #hunt-view > h1.sr-only::after {
   content:"";
   width:clamp(30px,9vw,150px);
   height:10px;
@@ -43,18 +43,18 @@ html[data-hall-preview="1"] #hunt-view > h1.sr-only::after {
     linear-gradient(45deg,#b17b37,#ffe7a6) right center / 10px 10px no-repeat;
   clip-path:polygon(0 45%,calc(100% - 10px) 45%,calc(100% - 5px) 0,100% 50%,calc(100% - 5px) 100%,calc(100% - 10px) 55%,0 55%);
 }
-html[data-hall-preview="1"] #hunt-view > h1.sr-only::after {transform:scaleX(-1)}
+html:not([data-hall-preview="0"]) #hunt-view > h1.sr-only::after {transform:scaleX(-1)}
 @media(max-width:720px) {
-  html[data-hall-preview="1"] .hunt-gallery-page {--archive-middle:calc(101px + var(--archive-height) / 2)}
-  html[data-hall-preview="1"] #hunt-view > h1.sr-only {padding-bottom:46px}
+  html:not([data-hall-preview="0"]) .hunt-gallery-page {--archive-middle:calc(101px + var(--archive-height) / 2)}
+  html:not([data-hall-preview="0"]) #hunt-view > h1.sr-only {padding-bottom:46px}
 }
-html[data-hall-preview="1"] #hall-ranking {
+html:not([data-hall-preview="0"]) #hall-ranking {
   background:#080f17;
   overflow:hidden;
   display:grid;
   align-items:center;
 }
-html[data-hall-preview="1"] #hall-ranking::before {
+html:not([data-hall-preview="0"]) #hall-ranking::before {
   content:"";
   position:absolute;
   inset:-6px;
@@ -66,10 +66,10 @@ html[data-hall-preview="1"] #hall-ranking::before {
     url("/img/hall-vault.jpg") center 60% / cover no-repeat;
   filter:blur(2.3px);
 }
-html[data-hall-preview="1"] #hall-ranking .board-launch {
+html:not([data-hall-preview="0"]) #hall-ranking .board-launch {
   padding:clamp(60px,10vh,150px) 0;
   text-shadow:0 3px 18px #03070c;
 }
 @media(max-aspect-ratio: 1/1) {
-  html[data-hall-preview="1"] #hall-ranking::before {background-position:81% center;filter:blur(1.8px)}
+  html:not([data-hall-preview="0"]) #hall-ranking::before {background-position:81% center;filter:blur(1.8px)}
 }

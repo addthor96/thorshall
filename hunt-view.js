@@ -28,7 +28,16 @@
     if(typeof value.windowId==='string')result.windowId=value.windowId;
     return result;
   }
-  function renderViewer(state){
+  function revealSelectedCard(track){
+    if(track.scrollWidth<=track.clientWidth)return;
+    var selected=track.querySelector('[aria-current="true"]');
+    if(!selected)return;
+    // Only adjust the rail. Scrolling the whole page would displace the prediction form.
+    var rail=track.getBoundingClientRect(),card=selected.getBoundingClientRect();
+    if(card.left<rail.left)track.scrollLeft+=card.left-rail.left;
+    else if(card.right>rail.right)track.scrollLeft+=card.right-rail.right;
+  }
+  function renderViewer(state,navigated){
     var hunts=viewerHunts(state),requested=new URLSearchParams(location.hash.slice(1)).get('hunt');
     var hunt=hunts.find(function(h){return h.id===requested;})||hunts.find(function(h){return h.id===state.activeId;})||hunts[0];
     if(!hunt){showError('No hunts yet','The next hunt will appear here when it is ready.');return;}
@@ -65,7 +74,9 @@
       (rows?'<div class="bonus-table-wrap"><table class="viewer-table"><caption class="sr-only">'+esc(hunt.title)+' bonus results</caption><thead><tr><th scope="col">#</th><th scope="col">Slot</th><th scope="col">Bet</th><th scope="col">X</th><th scope="col">Payout</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="hunt-empty"><span aria-hidden="true">◇</span><h3>The list is just getting started.</h3><p>Collected bonuses will appear here as they are added.</p></div>')+'</section>'+
       '<aside class="hunt-highlights" aria-label="Hunt highlights"><div class="hunt-highlight best-win"><div class="highlight-icon" aria-hidden="true">↗</div><span class="eyebrow">BIGGEST PAYOUT</span><strong class="highlight-amount">'+(m.best?esc(C.money(m.best.payout,c)):'—')+'</strong><h3>'+esc(m.best?m.best.slot:'No payouts yet')+'</h3><span class="highlight-note">'+(m.best?esc(C.x(m.best.x))+' multiplier':'The best win will appear here.')+'</span></div>'+
       (complete?'<div class="hunt-highlight"><span class="eyebrow">HIGHEST MULTIPLIER</span><strong class="highlight-amount">'+esc(C.x(m.highestX))+'</strong><h3>'+esc(highest?highest.slot||'Unnamed slot':'No opened bonuses')+'</h3><span class="highlight-note">'+(highest?'From a '+esc(C.money(highest.bet,c))+' bet':'No result recorded.')+'</span></div>':'<div class="hunt-highlight"><span class="eyebrow">'+(m.next?'NEXT TO OPEN':'ALL BONUSES OPENED')+'</span><h3 class="next-slot-name">'+esc(m.next?m.next.slot||'Unnamed slot':m.total?'Ready to finish':'Waiting for the first bonus')+'</h3><span class="highlight-note">'+(m.next?esc(C.money(m.next.bet,c))+' bet':m.total?'Every payout has been recorded.':'The next slot will appear here.')+'</span></div>')+'</aside></div></section>';
-    var track=document.getElementById('hunt-cards');track.scrollLeft=oldScroll;track.addEventListener('scroll',cardNavigation,{passive:true});cardNavigation();
+    var track=document.getElementById('hunt-cards');track.scrollLeft=oldScroll;
+    if(navigated||(!oldTrack&&requested))revealSelectedCard(track);
+    track.addEventListener('scroll',cardNavigation,{passive:true});cardNavigation();
     if(focusId){var link=Array.from(track.querySelectorAll('[data-view-hunt]')).find(function(a){return a.getAttribute('data-view-hunt')===focusId;});if(link)link.focus({preventScroll:true});}
     var predictionSlot=document.getElementById('hunt-predictions');
     if(predictionPanel&&predictionSlot&&predictionSlot.replaceWith)predictionSlot.replaceWith(predictionPanel);
@@ -148,7 +159,7 @@
       var button=event.target.closest('#hunts-back, #hunts-next');
       if(button){var track=document.getElementById('hunt-cards');track.scrollBy({left:track.clientWidth*(button.id==='hunts-back'?-1:1),behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});return;}
     });
-    window.addEventListener('hashchange',function(){if(lastState)renderViewer(lastState);});
+    window.addEventListener('hashchange',function(){if(lastState)renderViewer(lastState,true);});
   }
   window.addEventListener('resize',function(){fitOverlay();if(!overlay)cardNavigation();});
   window.addEventListener('online',poll);

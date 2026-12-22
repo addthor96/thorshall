@@ -9,7 +9,7 @@ function state(hunts,activeId=hunts[0].id){return{schema:2,activeId,hunts,settin
 
 // Run the actual viewer script against a small DOM and a controllable read API.
 // Timers are captured so tests drive refreshes without background polling.
-async function start({data,hash='',overlay=false,predictionWindows={}}={}){
+async function start({data,hash='',overlay=false,predictionWindows={},railWidth=600}={}){
   const nodes=new Map(),windowEvents=new Map(),documentEvents=new Map(),timers=new Map(),calls=[],focuses=[],scrolls=[],dispatched=[];
   let response={state:clone(data),revision:'v1',predictionWindows:clone(predictionWindows)},timerId=0;
   const attributes=text=>{const attrs=Object.fromEntries(Array.from(text.matchAll(/([\w-]+)="([^"]*)"/g),match=>[match[1],match[2]]));for(const name of ['hidden','disabled'])if(new RegExp('(?:^|\\s)'+name+'(?=\\s|>|$)').test(text))attrs[name]='';return attrs;};
@@ -22,7 +22,17 @@ async function start({data,hash='',overlay=false,predictionWindows={}}={}){
     getAttribute(name){return this.attributes[name]??null;}
     setAttribute(name,value){this.attributes[name]=String(value);}
     addEventListener(name,fn){this.listeners.set(name,fn);}
-    querySelector(selector){return selector==='[data-overlay-panel]'&&this._html.includes('data-overlay-panel')?{}:null;}
+    querySelector(selector){
+      if(this.id==='hunt-cards'&&selector==='[aria-current="true"]')return container.cards.find(card=>card.getAttribute('aria-current')==='true')||null;
+      return selector==='[data-overlay-panel]'&&this._html.includes('data-overlay-panel')?{}:null;
+    }
+    getBoundingClientRect(){
+      const railLeft=16;
+      if(this.id==='hunt-cards')return{left:railLeft,right:railLeft+railWidth};
+      const width=railWidth<=520?railWidth*.85:(railWidth-12)/2;
+      const left=railLeft+container.cards.indexOf(this)*(width+12)-nodes.get('hunt-cards').scrollLeft;
+      return{left,right:left+width};
+    }
     querySelectorAll(selector){return selector==='[data-view-hunt]'?container.cards||[]:[];}
     focus(){document.activeElement=this;focuses.push(this.id||this.getAttribute('data-view-hunt'));}
     scrollIntoView(options){scrolls.push({id:this.id,...options});}
@@ -73,6 +83,31 @@ test('hash navigation is local, supports fallback and never changes the active h
   await app.select('past');assert.match(detail(app.html()),/>Past hunt<\/h2>/);assert.equal(app.focuses.length,0);assert.equal(app.scrolls.length,0);assert.equal(app.calls.length,1);
   await app.select('does-not-exist');assert.match(detail(app.html()),/>Live hunt<\/h2>/);await app.select('draft');assert.match(detail(app.html()),/>Live hunt<\/h2>/);await app.clearSelection();assert.match(detail(app.html()),/>Live hunt<\/h2>/);
   assert.deepEqual(data,before);assert.equal(app.calls.length,1);assert.ok(app.calls.every(call=>call.method==='GET'));
+});
+
+test('mobile deep links reveal the selected card with the smallest horizontal shift and no page jump',async()=>{
+  const data=state([hunt('live','Live','opening'),hunt('past','Past'),hunt('older','Older')]);
+  const app=await start({data,hash:'#hunt=older',railWidth:300});
+  const rail=()=>app.nodes.get('hunt-cards');
+  // The 300px rail fits one 255px card and a sliver of its neighbour.
+  assert.equal(rail().scrollLeft,2*(255+12)+255-300);
+  await app.select('past');
+  assert.equal(rail().scrollLeft,255+12);
+  await app.clearSelection();
+  assert.equal(rail().scrollLeft,0);
+  await app.select('past');
+  assert.equal(rail().scrollLeft,255+12+255-300);
+  assert.deepEqual(app.focuses,[]);
+  assert.deepEqual(app.scrolls,[]);
+  assert.equal(app.calls.length,1);
+});
+
+test('selection changes leave a fully visible card in place',async()=>{
+  const data=state([hunt('live','Live','opening'),hunt('past','Past'),hunt('older','Older')]);
+  const app=await start({data,hash:'#hunt=older',railWidth:600});
+  assert.equal(app.nodes.get('hunt-cards').scrollLeft,306);
+  await app.select('past');
+  assert.equal(app.nodes.get('hunt-cards').scrollLeft,306);
 });
 
 test('refresh preserves an explicit archive selection and rail position without scrolling the page',async()=>{
