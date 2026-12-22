@@ -1,0 +1,124 @@
+/* Search Console reports share the public navigation and fjord backdrop. */
+:root {
+  color-scheme:dark; --gold:#f2cb8a; --text:#f4f1ea; --muted:#b1bdcf;
+  --line:#ffffff1a; --positive:#83dcb9; --negative:#ffaaa0; --blue:#97c4fc;
+}
+* {box-sizing:border-box}
+body {
+  margin:0; color:var(--text); min-height:100svh; font:15px/1.5 "Segoe UI",Arial,sans-serif;
+  background:linear-gradient(180deg,#060d17a8,#0a111ceb 76%,#0a111cfa),
+    url("/img/thors-hall-fjord-sm.webp") center top/cover fixed no-repeat,#0b111b;
+}
+.gsc,.gsc-login {width:min(1240px,89%);margin:auto;padding:36px 0 64px;font-variant-numeric:tabular-nums}
+.gsc [hidden] {display:none!important}
+.gsc h1,.gsc-login h1 {margin:0;font:600 clamp(30px,3.1vw,42px)/1.15 Georgia,serif;letter-spacing:-.02em;color:#ffe2ab;text-shadow:0 2px 10px #02060982}
+.gsc h2 {margin:0;font-size:19px;line-height:1.3;letter-spacing:-.02em;font-weight:650}
+.gsc a {color:var(--gold);text-underline-offset:4px}
+.gsc :focus-visible,.gsc-login :focus-visible {outline:2px solid var(--gold);outline-offset:4px}
+.gsc-heading,.gsc .panel-head,.gsc .actions,.gsc .meta,.gsc .legend {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap
+}
+.gsc-heading {margin-bottom:26px;gap:20px}
+.gsc .actions {gap:10px;justify-content:flex-start}
+.gsc .meta {justify-content:flex-start;gap:4px 16px;font-size:13px;color:#c2ccda;margin-top:8px}
+.gsc .meta strong {font-weight:600;color:var(--text)}
+.gsc-btn,.gsc a.gsc-btn {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;min-height:42px;
+  border:1px solid #ffffff29;border-radius:9px;background:#18212d;color:var(--text);cursor:pointer;
+  font:600 14px/1.25 "Segoe UI",Arial,sans-serif;text-decoration:none;transition:border-color .14s,background-color .14s
+}
+.gsc-btn svg {width:16px;height:16px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+.gsc a.exit {background:transparent;padding:0 6px;color:#d5dce6;border-color:transparent}
+.gsc-btn.primary {background:linear-gradient(#ffe2a6,#eab764);border-color:#f6cf8a;color:#221709}
+.gsc-btn[aria-expanded=true],.gsc-btn:hover,.gsc a.exit:hover {border-color:var(--gold);color:var(--gold)}
+.gsc-btn.primary:hover {background:#ffe5af;color:#221709}
+.gsc-btn:disabled {opacity:.72;cursor:wait}
+.gsc-panel {
+  min-width:0; padding:clamp(18px,2vw,26px);border-radius:16px;border:1px solid #c9dbf021;
+  background:linear-gradient(140deg,#192331f7,#101923f7);box-shadow:0 8px 26px #04091230
+}
+.gsc-login {display:grid;place-items:center;min-height:calc(100svh - 95px)}
+.gsc-login .gsc-panel {width:min(430px,100%);padding:clamp(22px,4vw,36px)}
+.gsc-login h1 {font-size:32px}
+.gsc-login p {margin:8px 0 24px;color:var(--muted)}
+.gsc-login label {font-weight:600}
+.gsc-login input,.gsc-login button {width:100%;min-height:46px}
+.gsc-login input {display:block;margin:6px 0 16px;border:1px solid #405067;border-radius:9px;background:#0c121b;font-size:16px;padding:10px 12px}
+.gsc-error,.gsc-login p.gsc-error {margin:0 0 16px;color:#ffd2c8;background:#301a1c;padding:14px;border-radius:10px;border:1px solid #f3ad944d;overflow-wrap:anywhere}
+.gsc .metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:22px 0;border-color:#e4bb7738}
+.gsc .metric {padding:0 clamp(18px,2.8vw,38px);color:var(--muted);font-size:14px;font-weight:500}
+.gsc .metric+.metric {border-left:1px solid var(--line)}
+.gsc .metric strong {display:block;font-size:clamp(28px,2.5vw,36px);font-weight:650;letter-spacing:-.03em;color:var(--text);line-height:1.22;margin:5px 0}
+.gsc .delta {min-height:19px;font-size:13px}
+.gsc .delta b {font-weight:600;margin-right:5px}
+.gsc .good {color:var(--positive)}
+.gsc .bad {color:var(--negative)}
+.gsc .report-grid,.gsc .table-grid {display:grid;gap:18px;margin-top:18px;grid-template-columns:1.86fr 1fr}
+.gsc .table-grid {grid-template-columns:1.06fr 1fr}
+.gsc .panel-head {color:var(--muted);font-size:13px;gap:5px 14px}
+.gsc .panel-head h2 {color:var(--text)}
+.gsc .legend {margin:21px 0 8px;font-size:13px;color:var(--gold)}
+.gsc .legend span:last-child {color:var(--blue)}
+.gsc .legend span::before {content:"";display:inline-block;vertical-align:middle;width:14px;height:3px;border-radius:2px;background:currentColor;margin-right:7px}
+.gsc .chart-frame {height:205px;position:relative}
+.gsc canvas {display:block;width:100%;height:100%;touch-action:pan-y}
+.gsc #chart-detail {display:block;color:#c3cddc;font-size:13px;line-height:20px;min-height:20px;text-align:center;margin-top:6px}
+.gsc .placeholder {text-align:center;color:var(--muted);font-size:14px;margin:0;padding:24px 0}
+.gsc #chart-empty {position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.gsc #sitemaps {max-height:278px;overflow:auto;scrollbar-width:thin}
+.gsc .map {padding-top:17px}
+.gsc .map+.map {margin-top:16px;border-top:1px solid var(--line)}
+.gsc .map strong {display:block;color:var(--gold);font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.gsc .map dl {margin:10px 0 0}
+.gsc .map dl div {display:flex;justify-content:space-between;gap:12px;padding:9px 0;font-size:14px}
+.gsc .map dl div+div {border-top:1px solid #ffffff0f}
+.gsc .map dt {color:var(--muted)}
+.gsc .map dd {margin:0;font-weight:600;text-align:right}
+.gsc #inspection {margin-bottom:18px}
+.gsc #inspection .gsc-btn {min-height:36px}
+.gsc #inspection a,.gsc #inspect-summary {font-size:13px}
+.gsc #coverage {max-height:320px;overflow:auto;scrollbar-width:thin;margin-bottom:12px}
+.gsc table {width:100%;border-collapse:collapse;font-size:14px}
+.gsc .rankings h2 {margin-bottom:18px}
+.gsc th,.gsc td {text-align:right;white-space:nowrap;padding:12px 8px;vertical-align:middle}
+.gsc th {color:var(--muted);font-size:12px;font-weight:600;padding-top:0}
+.gsc :is(th,td):first-child {text-align:left;padding-left:0;width:100%;white-space:normal;overflow-wrap:anywhere}
+.gsc :is(th,td):last-child {padding-right:0}
+.gsc td {border-top:1px solid var(--line)}
+.gsc td[data-label=Clicks] {color:var(--gold);font-weight:600}
+.gsc tbody tr:hover {background:#ffffff04}
+.gsc #coverage th:first-child {width:44%}
+.gsc #coverage :is(td,th):nth-child(2) {text-align:left;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:1160px){
+  .gsc {width:calc(100% - 48px)}
+  .gsc .table-grid {grid-template-columns:1fr}
+  .gsc .report-grid {grid-template-columns:1.65fr 1fr}
+}
+@media(max-width:860px){
+  .gsc {width:calc(100% - 32px);padding:24px 0 36px}
+  .gsc .report-grid {grid-template-columns:1fr}
+  .gsc .metrics {grid-template-columns:repeat(2,minmax(0,1fr));padding:0}
+  .gsc .metric {padding:16px}
+  .gsc .metric:nth-child(odd) {border-left:none}
+  .gsc .metric:nth-child(n+3) {border-top:1px solid var(--line)}
+  .gsc #sitemaps {max-height:none}
+  .gsc .table-grid,.gsc .report-grid {gap:12px;margin-top:12px}
+}
+@media(max-width:580px){
+  body {background-image:linear-gradient(#060d17a8,#0a111ceb 76%,#0a111cfa),url("/img/thors-hall-fjord-portrait.webp");background-attachment:scroll}
+  .gsc-heading {margin-bottom:17px;gap:16px}
+  .gsc .actions {gap:7px}
+  .gsc-btn,.gsc a.gsc-btn {font-size:13px;padding:0 10px;gap:6px}
+  .gsc .metric {padding:14px 12px;font-size:13px}
+  .gsc .metric strong {font-size:clamp(21px,6.4vw,30px)}
+  .gsc .delta {font-size:12px}
+  .gsc .chart-frame {height:162px}
+  .gsc table,.gsc tbody,.gsc td {display:block}
+  .gsc thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .gsc tr {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 6px;padding:12px 0;border-top:1px solid var(--line)}
+  .gsc #coverage tr {grid-template-columns:1fr 1fr}
+  .gsc tr td {padding:0;border:0;text-align:left;font-size:13px;white-space:normal;overflow-wrap:anywhere}
+  .gsc td:first-child {grid-column:1/-1;font-size:14px;font-weight:600}
+  .gsc td[data-label]::before {content:attr(data-label);display:block;color:var(--muted);font-weight:400;font-size:11px}
+}
+@media(max-width:380px){.gsc .actions svg{display:none}.gsc-btn,.gsc a.gsc-btn{padding:0 8px}}

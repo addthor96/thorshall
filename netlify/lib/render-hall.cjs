@@ -41,6 +41,8 @@ function header(page) {
   const link = (url, name, highlight=false) => '<a href="'+url+'"'+
     (url===(page==='index'?'/':'/'+page.toLowerCase())?' aria-current="page"':'')+
     (highlight?' class="th-here"':'')+'>'+name+'</a>';
+  const loginPage = ['leaderboard','info','contact','privacy','affiliate-disclosure','bonus-hunt'].includes(page)?'/'+page:'/';
+  const logIn = '/.netlify/functions/hunt-twitch?action=login&amp;return='+encodeURIComponent(loginPage);
   const primary = [
     link('/',label('Home','Heim')),
     link('/leaderboard',label('Leaderboard','Stigatafla')),
@@ -52,11 +54,11 @@ function header(page) {
     '<nav id="th-links" aria-label="'+label('Main navigation','Aðalvalmynd')+'">'+primary.join('')+'</nav>'+
     '<div class="th-right">'+
     '<a id="th-channel" data-status="unknown" href="'+twitch+'" target="_blank" rel="noopener noreferrer" title="4ddthor · Twitch"><i aria-hidden="true"></i><span>Twitch</span></a>'+
-    '<a class="th-auth" href="/bonus-hunt" id="th-login">'+svg('Twitch')+'<span>'+label('Predictions','Spár')+'</span></a>'+
+    '<a class="th-auth" href="'+logIn+'" id="th-login">'+svg('Twitch')+'<span>'+label('Sign in with Twitch','Skrá inn með Twitch')+'</span></a>'+
     '<details id="th-account" hidden><summary>'+svg('user')+'<span></span>'+svg('chevron')+'</summary><div class="th-list">'+
     '<span id="th-user-id" hidden></span>'+
     link('/bonus-hunt',label('My predictions','Spárnar mínar'))+'<button type="button" id="th-logout">'+label('Sign out','Skrá út')+'</button><small role="status"></small></div></details>'+
-    '<button type="button" id="th-admin" hidden>'+label('Admin','Umsjón')+'</button>'+
+    '<button type="button" id="th-admin"'+(page==='admin'?'':' hidden')+'>'+label('Admin','Umsjón')+'</button>'+
     '<span id="th-owner-notice" class="th-owner-notice" hidden role="status"></span>'+
     '<button type="button" id="th-toggle" aria-expanded="false" aria-label="'+label('Menu','Valmynd')+'" aria-controls="th-links">'+svg('menu')+'</button>'+
     '</div></div></header>';

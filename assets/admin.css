@@ -1,9 +1,9 @@
 /* Owner workspace only. Partner dashboards retain their own stylesheet. */
 body.admin-workspace {
-  --bg:#0e1219;
+  --bg:#0a0e14;
   --panel:#151b25;
   --panel-lift:#1b2330;
-  --gold:#cfb47d;
+  --gold:#efc37c;
   --gold-bright:#eddaa9;
   --text:#e9edf3;
   --muted:#a2adbd;
@@ -11,16 +11,26 @@ body.admin-workspace {
   --line:#293341;
   --red:#f1b6ab;
   --green:#afd0b6;
-  background:linear-gradient(180deg,#0c1724bb 0%,#0d1724d9 45%,#0e1520f5 100%),url('/img/bonus-hunt-fjord-v1.jpg') center top/cover fixed no-repeat,var(--bg);
+  --hall-scene:url('/img/thors-hall-fjord.webp');
+  background:var(--bg);
+  isolation:isolate;
+  min-height:100vh;
   color:var(--text);
   font-size:14px;
 }
-body.admin-workspace::before{display:none}
+body.admin-workspace::before{
+  content:"";position:fixed;inset:62px 0 auto;height:clamp(455px,39vw,810px);
+  opacity:1;pointer-events:none;z-index:-1;
+  background:
+    linear-gradient(180deg,#070c1424,#080d164d 43%,var(--bg) 100%),
+    linear-gradient(90deg,#07101ad9,#07101a42 58%,#07101a21),
+    var(--hall-scene) 73% top/cover no-repeat;
+}
 .admin-workspace .shell{width:min(1240px,calc(100% - 64px))}
-.admin-shell{padding-top:28px;padding-bottom:12px}
+.admin-shell{padding-top:34px;padding-bottom:12px}
 .admin-intro{display:flex;justify-content:space-between;gap:24px;align-items:center;margin-bottom:24px}
-.admin-intro .eyebrow{color:#8d9bb0;font-size:9px;letter-spacing:.18em;margin:0 0 6px}
-.admin-intro h1{font:650 32px/1.1 var(--sans);letter-spacing:-1.1px;margin:0;color:#eef1f7}
+.admin-intro .eyebrow{color:#c8d3df;font-size:10px;letter-spacing:.18em;margin:0 0 6px}
+.admin-intro h1{font:500 40px/1.1 Georgia,serif;letter-spacing:-.6px;margin:0;color:#ffdb9f;text-shadow:0 2px 14px #07101a}
 .workspace-exit{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 13px;font:600 13px/1.3 var(--sans);color:#d7dce4;border:1px solid #3a4557;border-radius:8px;background:#141c28;text-decoration:none}
 .workspace-exit:hover{color:#f4ce8f;border-color:#ad8d57}
 .admin-shell h2{scroll-margin-top:24px}
@@ -32,16 +42,16 @@ body.admin-workspace::before{display:none}
 .workspace-top{display:grid;grid-template-columns:300px minmax(0,1fr);align-items:start;gap:20px;margin-bottom:25px}
 .tools-section{min-width:0;margin:0}
 .tools-section>.section-toolbar{min-height:24px;margin-bottom:14px}
-.tools-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:0}
-.tool-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:17px;min-width:0;min-height:128px;padding:19px 18px 18px;border:1px solid #344354;border-radius:11px;background:linear-gradient(135deg,#1b2634f5,#151e2bf5);text-decoration:none;color:#dfe6f0;transition:border-color .15s,background .15s;box-shadow:0 4px 16px #070f1c33}
+.tools-grid{display:flex;flex-wrap:wrap;gap:12px;margin-top:0}
+.tool-card{position:relative;display:flex;flex:1 1 calc((100% - 24px)/3);flex-direction:column;align-items:flex-start;gap:17px;min-width:0;min-height:128px;padding:19px 18px 18px;border:1px solid #c1cfe035;border-radius:11px;background:linear-gradient(135deg,#131d29df,#0f1723ee);text-decoration:none;color:#eff3fa;transition:border-color .15s,background .15s;box-shadow:0 4px 16px #070f1c33}
 .tool-card:hover{border-color:#8a7750;background:linear-gradient(135deg,#232c37,#1a212b)}
 .tool-icon{display:grid;place-items:center;width:29px;height:29px;border:1px solid #584e39;border-radius:8px;color:#d4bc8c;background:#28291f44;flex-shrink:0}
 .tool-icon svg{width:16px;height:16px;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .tool-card strong{display:block;font-size:13px;line-height:1.4;font-weight:600;letter-spacing:-.05px}
-.tool-card p{font-size:11px;line-height:1.5;color:#8f9db2;margin:4px 0 0}
+.tool-card p{font-size:12px;line-height:1.5;color:#b2bfd0;margin:4px 0 0}
 .tool-arrow{position:absolute;top:16px;right:15px;color:#728299;font-size:13px}
 .admin-shell .panel{border:1px solid #2d3847;border-radius:13px;background:linear-gradient(130deg,#19222e,#151c27);box-shadow:0 8px 22px #060b141a}
-.admin-shell .giveaways-panel{padding:20px 18px;margin:0;background:linear-gradient(145deg,#1c2634fa,#151f2bfa)}
+.admin-shell .giveaways-panel{padding:20px 18px;margin:0;background:linear-gradient(145deg,#1b222dea,#111b28f7);border-color:#efc37c54}
 .giveaways-panel .section-toolbar h2{font-size:15px}
 .giveaway-workspace{display:block;padding:18px 0 0}
 .giveaway-counter{padding:0 0 17px}
@@ -87,7 +97,7 @@ body.admin-workspace::before{display:none}
 .summary-card{padding:19px 22px;border:1px solid #293646;border-radius:11px;background:#151e2a}
 .summary-card>span{font-size:11px;color:#9cabc0}
 .summary-card>strong{display:block;font-size:30px;line-height:1.2;font-weight:550;margin:9px 0;letter-spacing:-.9px;font-variant-numeric:tabular-nums;color:#e2e9f4}
-.summary-card>p{font-size:10px;color:#71839c;line-height:1.5;margin:0}
+.summary-card>p{font-size:11px;color:#9eafc5;line-height:1.5;margin:0}
 .summary-card-gold{border-color:#514b3d;background:linear-gradient(130deg,#2c2b24,#1b2129)}
 .summary-card-gold>strong{color:#e1c995}
 .campaigns-section{margin-bottom:27px}
@@ -101,6 +111,10 @@ body.admin-workspace::before{display:none}
 .directory-status{font-size:11px;color:#8294ae;margin:13px 0 17px;line-height:1.6}
 .directory-status[data-state=error],.card-message[data-state=error]{color:#edb3a8}
 .partner-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#partner-list{display:contents}
+#smt-campaign{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+#smt-campaign .partner-card-header{align-items:center;flex-wrap:nowrap;min-width:0}
+#smt-campaign .partner-id{font-size:12px;color:#aab9cd}
 .partner-card{border:1px solid #2f3c4e;border-radius:12px;background:linear-gradient(135deg,#1a2431,#151d28);overflow:hidden;padding:23px;min-width:0}
 .partner-card-header{display:flex;align-items:flex-start;gap:13px}
 .partner-code{background:#cdb485;color:#1b1d21;border-radius:8px;display:grid;place-items:center;width:43px;height:43px;font-size:16px;font-weight:700;flex-shrink:0}
@@ -159,9 +173,9 @@ body.admin-workspace::before{display:none}
 }
 @media(max-width:950px){
   .workspace-top{grid-template-columns:280px minmax(0,1fr);gap:17px}
-  .tools-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .tool-card{min-height:105px;gap:12px;padding:15px}
-  .tool-card:last-child:nth-child(odd){grid-column:1/-1;flex-direction:row;align-items:center;min-height:77px}
+  .tools-grid{gap:10px}
+  .tool-card{flex-basis:calc((100% - 10px)/2);min-height:105px;gap:12px;padding:15px}
+  .tool-card:last-child:nth-child(odd){flex-direction:row;align-items:center;min-height:77px}
   .tool-card:last-child:nth-child(odd) .tool-arrow{position:static;margin-left:auto}
 }
 @media(max-width:800px){
@@ -182,19 +196,21 @@ body.admin-workspace::before{display:none}
   .giveaway-workspace{display:grid;grid-template-columns:minmax(160px,.7fr) minmax(240px,1fr);gap:22px;align-items:center}
   .giveaway-counter{padding:0}
   .giveaway-history-details{margin-top:15px}
-  .tools-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .tool-card:last-child:nth-child(odd){grid-column:auto;flex-direction:column;align-items:flex-start;min-height:105px}
+  .tool-card{flex-basis:calc((100% - 20px)/3)}
+  .tool-card:last-child:nth-child(odd){flex-direction:column;align-items:flex-start;min-height:105px}
 }
 @media(max-width:650px){
+  body.admin-workspace{--hall-scene:url('/img/thors-hall-fjord-portrait.webp')}
+  body.admin-workspace::before{height:clamp(510px,126vw,750px);top:54px}
   .admin-workspace .shell{width:calc(100% - 28px)}
   .admin-intro{margin-bottom:18px;gap:12px}
   .admin-intro h1{font-size:29px}
   .workspace-exit{font-size:12px;padding:8px 10px;gap:6px}
   .admin-shell h2{scroll-margin-top:20px}
   .admin-shell h2,.admin-shell .panel h2{font-size:17px}
-  .tools-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:0}
-  .tool-card{border-radius:9px;padding:14px 11px;gap:10px}
-  .tool-card:last-child:nth-child(odd){grid-column:1/-1;flex-direction:row;align-items:center;min-height:77px}
+  .tools-grid{gap:8px;margin-top:0}
+  .tool-card{flex-basis:calc((100% - 8px)/2);border-radius:9px;padding:14px 11px;gap:10px}
+  .tool-card:last-child:nth-child(odd){flex-direction:row;align-items:center;min-height:77px}
   .tool-card strong{font-size:12px}
   .tool-card p{font-size:10px;line-height:1.5}
   .tool-icon{width:27px;height:27px}

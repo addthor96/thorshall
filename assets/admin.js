@@ -3,6 +3,9 @@
 (() => {
   const byId = id => document.getElementById(id);
   const directory = byId("partner-list");
+  // T7 owns its reports and sign-in. Keep it searchable without sending it to
+  // the generic partner stats, credential or workflow endpoints.
+  const smt = byId("smt-campaign");
   const search = byId("partner-search");
   const filter = byId("workflow-filter");
   const refresh = byId("refresh-all");
@@ -81,6 +84,7 @@
     pendingSave = null;
     saving = false;
     directory.replaceChildren();
+    smt.hidden = true;
     search.value = "";
     filter.value = "all";
     search.disabled = true;
@@ -121,7 +125,7 @@
   }
 
   function totals() {
-    byId("summary-total").textContent = countFormat.format(entries.length);
+    byId("summary-total").textContent = countFormat.format(entries.length + 1);
     byId("summary-ready").textContent = countFormat.format(entries.filter(entry => entry.passwordConfigured).length);
     byId("summary-review").textContent = countFormat.format(entries.filter(entry => entry.management.workflow === "review").length);
   }
@@ -134,8 +138,11 @@
       cards.get(entry.code).root.hidden = !matches;
       if (matches) visible += 1;
     }
-    byId("no-matches").hidden = visible !== 0 || entries.length === 0;
-    message(byId("directory-status"), `${visible} of ${entries.length} partner campaigns · Activity below covers this month, UTC.`);
+    const smtMatch = "t7 soccermatchtoday t7smt-dashboard soccer match today".includes(query);
+    smt.hidden = !smtMatch || (filter.value !== "all" && filter.value !== "separate");
+    if (!smt.hidden) visible += 1;
+    byId("no-matches").hidden = visible !== 0;
+    message(byId("directory-status"), `${visible} of ${entries.length + 1} partner campaigns · Activity below covers this month, UTC.`);
   }
 
   async function copyUrl(entry, campaign = false) {
@@ -342,6 +349,7 @@
     } catch {
       if (sequence !== generation || locked || leaving) return;
       message(byId("directory-status"), "Partner directory unavailable. Editing is disabled.", true);
+      smt.hidden = false;
       byId("directory-error").hidden = false;
     } finally {
       if (sequence === generation && !locked) { directory.setAttribute("aria-busy", "false"); controls(); }

@@ -1,0 +1,96 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const script=fs.readFileSync('assets/hall-nav.js','utf8');
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const owner={login:'4ddthor',id:'1234'};
+
+function openTab(storage=new Map()) {
+  class Node {
+    constructor(){this.dataset={};this.events={};this.hidden=false;this.classList={add(){},toggle(){},contains(){return false}}}
+    querySelector(q){return elements[q]??=new Node()}
+    querySelectorAll(){return []}
+    addEventListener(type,fn){this.events[type]=fn}
+    setAttribute(k,v){this[k]=v}
+    removeAttribute(k){delete this[k]}
+    focus(){}
+  }
+  const elements={}, bar=new Node(), win=new Node(), doc=new Node();
+  const el=q=>bar.querySelector(q);
+  const admin=el('#th-admin'), account=el('#th-account'), login=el('#th-login');
+  admin.hidden=account.hidden=true;
+  doc.getElementById=id=>id==='th-head'?bar:null;
+  doc.body=new Node();
+  win.matchMedia=()=>new Node();
+  const pending=[];
+  const location={protocol:'https:',pathname:'/',search:'',assign:p=>{location.dest=p}};
+  const sessionStorage={getItem:key=>storage.get(key),setItem:(key,val)=>storage.set(key,val),removeItem:key=>storage.delete(key)};
+  const fetch=(url,options)=>new Promise(resolve=>{
+    if(url.endsWith('/hall-live'))return resolve({ok:true,json:()=>({status:'offline'})});
+    pending.push({url,options,resolve});
+  });
+  async function reply(part,data){
+    const req=pending.shift();
+    assert.ok(req && req.url.includes(part),'request '+part);
+    req.resolve({ok:data!=null,json:()=>data});await tick();
+  }
+  function switchTab(hidden){doc.hidden=hidden;doc.events.visibilitychange()}
+  vm.runInNewContext(script,{window:win,document:doc,location,sessionStorage,fetch,AbortController,setTimeout(){},clearTimeout(){}});
+  return {admin,account,login,el,reply,pending,location,switchTab,leave:()=>win.events.pagehide()};
+}
+
+test('owner stays visible across revalidation, a transient outage and same-tab page changes',async()=>{
+  const storage=new Map(),a=openTab(storage);
+  assert.equal(a.admin.hidden,true);
+  await a.reply('action=session',{ok:true,configured:true,user:owner});
+  assert.equal(a.admin.hidden,true);
+  await a.reply('hall-owner',{owner:true});
+  assert.equal(a.admin.hidden,false);
+  a.switchTab(true);a.switchTab(false);
+  assert.equal(a.admin.hidden,false);
+  await a.reply('action=session',null);
+  assert.equal(a.admin.hidden,false);
+  a.leave();
+  assert.doesNotMatch(JSON.stringify([...storage.values()]),/\/r\/|1234|token|cookie/);
+  const b=openTab(storage);
+  assert.equal(storage.size,0);
+  assert.equal(b.el('summary span').textContent,owner.login);
+  assert.equal(b.admin.hidden,false);
+  await b.reply('action=session',{ok:true,configured:true,user:owner});
+  assert.equal(b.admin.hidden,false);
+  await b.reply('hall-owner',{owner:false});
+  assert.equal(b.admin.hidden,true);
+});
+
+test('member names replace login in place and another account loses the previous button',async()=>{
+  const storage=new Map(),a=openTab(storage);
+  await a.reply('action=session',{ok:true,configured:true,user:null});
+  await a.reply('hall-owner',{owner:false,admin:true});
+  a.leave();
+  const b=openTab(storage);
+  assert.equal(b.admin.hidden,false);
+  const login='a'.repeat(25);
+  await b.reply('action=session',{ok:true,configured:true,user:{id:'42',login}});
+  assert.equal(b.admin.hidden,true);assert.equal(b.account.hidden,false);
+  assert.equal(b.el('summary span').textContent,login);assert.equal(b.login.hidden,true);
+  assert.equal(b.pending.length,0);
+  b.el('#th-logout').events.click();
+  await b.reply('action=logout',{ok:true});
+  assert.equal(b.account.hidden,true);assert.equal(b.login.hidden,false);
+  b.leave();assert.equal(storage.size,0);
+});
+
+test('a carried button still requires a successful same-origin owner grant',async()=>{
+  const storage=new Map(),a=openTab(storage);
+  await a.reply('action=session',{ok:true,configured:true,user:owner});
+  await a.reply('hall-owner',{owner:true});a.leave();
+  const b=openTab(storage);
+  b.admin.events.click();
+  await b.reply('action=session',{ok:true,configured:true,user:owner});
+  assert.equal(b.pending[0].options.method,'POST');
+  await b.reply('hall-owner',{ok:false});
+  assert.equal(b.location.dest,undefined);
+  assert.equal(b.el('#th-owner-notice').hidden,false);
+});

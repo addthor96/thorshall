@@ -16,12 +16,12 @@ function renderAdminPage() {
   <title>Admin | Thor's Hall</title>
   <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
   <link rel="stylesheet" href="/assets/partner-dashboard.css">
-  <link rel="stylesheet" href="/assets/admin.css?v=20261222-nav">
-  <link rel="stylesheet" href="/assets/hall-nav.css">
+  <link rel="stylesheet" href="/assets/admin.css?v=20261222-stable">
+  <link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-stable">
   <link rel="stylesheet" href="/assets/hall-profile.css">
-  <script defer src="/assets/hall-nav.js"></script>
+  <script defer src="/assets/hall-nav.js?v=20261222-stable"></script>
   <script defer src="/assets/hall-profile.js"></script>
-  <script src="/assets/admin.js?v=20261222-nav" defer></script>
+  <script src="/assets/admin.js?v=20261222-stable" defer></script>
   <script src="/assets/rainbet-tips.js?v=20261221-paste2" defer></script>
   <script src="/assets/admin-giveaways.js?v=20261221-tips" defer></script>
 </head>
@@ -56,24 +56,32 @@ function renderAdminPage() {
         <div class="tools-grid">
           <a class="tool-card" href="${workspace}?view=hunts"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 15l3-4 3 2 4-6M7 7h2"/></svg></span><div><strong>Bonus hunts</strong><p>Hunts &amp; stream overlay</p></div><span class="tool-arrow" aria-hidden="true">→</span></a>
           <a class="tool-card" href="#campaigns-title"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M17 13a5 5 0 0 1 4 5v3"/></svg></span><div><strong>Partners</strong><p>Campaigns &amp; payments</p></div><span class="tool-arrow" aria-hidden="true">↓</span></a>
-          <a class="tool-card" href="${workspace}/7smt"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 3v18h18M8 16v-5M13 16V5M18 16V8"/></svg></span><div><strong>t7smt-dashboard</strong><p>SoccerMatchToday · Reports &amp; settings</p></div><span class="tool-arrow" aria-hidden="true">→</span></a>
+          <a class="tool-card" href="/gsc-dashboard"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6M7 11l2-3 3 2"/></svg></span><div><strong>Search performance</strong><p>Google Search Console</p></div><span class="tool-arrow" aria-hidden="true">→</span></a>
           <a class="tool-card" href="https://app.netlify.com/projects/gentle-mandazi-f0e944/forms" rel="noreferrer"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span><div><strong>Forms</strong><p>Applications &amp; clicks</p></div><span class="tool-arrow" aria-hidden="true">↗</span></a>
           <a class="tool-card" href="https://app.netlify.com/projects/gentle-mandazi-f0e944/configuration/env" rel="noreferrer"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4M12 14v3"/></svg></span><div><strong>Access &amp; settings</strong><p>Passwords &amp; configuration</p></div><span class="tool-arrow" aria-hidden="true">↗</span></a>
-          <a class="tool-card" href="/gsc-dashboard"><span class="tool-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6M7 11l2-3 3 2"/></svg></span><div><strong>Search performance</strong><p>Google Search Console</p></div><span class="tool-arrow" aria-hidden="true">→</span></a>
         </div>
       </section>
     </div>
     <section class="admin-summary" aria-label="Partner overview">
-      <article class="summary-card"><span>Partner campaigns</span><strong id="summary-total">—</strong><p>Your numbered partner pages</p></article>
-      <article class="summary-card"><span>Partner login ready</span><strong id="summary-ready">—</strong><p>Password configured for their dashboard</p></article>
+      <article class="summary-card"><span>Partner campaigns</span><strong id="summary-total">—</strong><p>All campaigns in your directory</p></article>
+      <article class="summary-card"><span>Partner logins ready</span><strong id="summary-ready">—</strong><p>T7 access is tracked separately</p></article>
       <article class="summary-card summary-card-gold"><span>Marked for review</span><strong id="summary-review">—</strong><p>Your private follow-up list</p></article>
     </section>
     <section class="campaigns-section" aria-labelledby="campaigns-title">
       <div class="section-toolbar"><div><p class="panel-kicker">PARTNER DIRECTORY</p><h2 id="campaigns-title">Manage your campaigns</h2><p>Open a dashboard to review activity or record a payment.</p></div><button type="button" class="refresh-button" id="refresh-all">Refresh workspace</button></div>
-      <div class="directory-controls"><label class="search-label" for="partner-search"><span>Search partners</span><input type="search" id="partner-search" placeholder="Name, T number or campaign ID" autocomplete="off" disabled></label><label for="workflow-filter"><span>Private workflow</span><select id="workflow-filter" disabled><option value="all">All partners</option><option value="active">Active</option><option value="review">Needs review</option><option value="paused">On hold</option></select></label></div>
+      <div class="directory-controls"><label class="search-label" for="partner-search"><span>Search partners</span><input type="search" id="partner-search" placeholder="Name, T number or campaign ID" autocomplete="off" disabled></label><label for="workflow-filter"><span>Private workflow</span><select id="workflow-filter" disabled><option value="all">All partners</option><option value="active">Active</option><option value="review">Needs review</option><option value="paused">On hold</option><option value="separate">Separate workflow</option></select></label></div>
       <p class="directory-status" id="directory-status" role="status" aria-live="polite">Loading your partner directory…</p>
       <div class="error-panel" id="directory-error" hidden><p id="directory-error-message">The partner directory could not be loaded. No changes can be saved until it is available.</p><button type="button" class="button button-small" id="retry-directory">Try again</button></div>
-      <div class="partner-grid" id="partner-list" aria-busy="true"></div>
+      <div class="partner-grid">
+        <div id="partner-list" aria-busy="true"></div>
+        <article class="partner-card" id="smt-campaign" aria-labelledby="smt-name" hidden>
+          <div class="partner-card-header">
+            <span class="partner-code">T7</span>
+            <div><h3 class="partner-name" id="smt-name">SoccerMatchToday</h3><p class="partner-id">Reports, partner access and monthly statements</p></div>
+          </div>
+          <div class="partner-actions"><a class="button" href="${workspace}/7smt" aria-label="Open SoccerMatchToday dashboard">Open dashboard</a></div>
+        </article>
+      </div>
       <p id="no-matches" class="empty-panel" hidden>No partners match your search.</p>
       <p class="admin-footnote">Workflow labels and notes are private; they do not change live campaign pages. “On hold” does not disable a partner’s links or dashboard.</p>
     </section>

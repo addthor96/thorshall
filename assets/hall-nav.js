@@ -48,7 +48,8 @@
   const returns=['/','/leaderboard','/info','/contact','/privacy','/affiliate-disclosure','/bonus-hunt'];
   const destination=returns.includes(location.pathname)?location.pathname:'/';
   const signInUrl = auth+'?action=login&return='+encodeURIComponent(destination);
-  if(destination!=='/bonus-hunt' && location.pathname===destination && location.search==='?twitch=connected'){
+  const connected=location.search==='?twitch=connected';
+  if(destination!=='/bonus-hunt' && location.pathname===destination && connected){
     history.replaceState(history.state,'',destination+location.hash);
   }
   const channel = bar.querySelector('#th-channel');
@@ -70,8 +71,10 @@
     userId.hidden=!id;
     userId.textContent=id?'Twitch ID '+id:'';
   }
-  function visitor(enabled) {
-    clearOwner();
+  function visitor(enabled,reset=true) {
+    if(reset){clearOwner();verified=false;previousPaint=0;}
+    member='';
+    account.querySelector('summary').removeAttribute('title');
     showId(null);
     account.hidden=true;
     account.open=false;
@@ -101,33 +104,93 @@
     finally{clearTimeout(timer);}
   }
   let authSeq=0,liveSeq=0,sessionTimer,streamTimer;
+  const validLogin=name=>typeof name==='string' && /^[a-z0-9_]{1,25}$/.test(name);
+  const hintKey='th:header:1';
+  let member='', verified=false, leaving=false, previousPaint=0;
+  function paintMember(name){
+    member=name;
+    login.hidden=true;
+    account.hidden=false;
+    const label=account.querySelector('summary span');
+    if(label.textContent!==name)label.textContent=name;
+    account.querySelector('summary').title=name;
+  }
+  // Carry the display across exactly one same-tab navigation. No ID, cookie,
+  // private URL or credential. A hint can never open the admin or grant access.
+  function keepDisplay(){
+    try{
+      sessionStorage.removeItem(hintKey);
+      if(leaving || logout.disabled || (!verified && !previousPaint))return;
+      sessionStorage.setItem(hintKey,JSON.stringify({
+        name:member,button:admin?.hidden===false,stream:channel.dataset.status,at:verified?Date.now():previousPaint
+      }));
+    }catch{} // Storage may be disabled.
+  }
+  function restoreDisplay(){
+    try{
+      const raw=sessionStorage.getItem(hintKey);
+      sessionStorage.removeItem(hintKey);
+      if(!raw || connected || location.search.includes('twitch='))return;
+      const h=JSON.parse(raw);
+      const age=Date.now()-h.at;
+      if(!Number.isFinite(age)||age<0||age>15000)return;
+      previousPaint=h.at;
+      if(validLogin(h.name))paintMember(h.name);
+      if(admin && h.button===true && (h.name==='' || h.name==='4ddthor'))admin.hidden=false;
+      if(h.stream==='live'||h.stream==='offline')setLive(h.stream);
+    }catch{}
+  }
+  document.addEventListener('click',e=>{
+    const link=e.target.closest('a');
+    if(link && link.origin===location.origin && ['/.netlify/functions/stats-session','/.netlify/functions/gsc-dashboard'].includes(link.pathname) && link.search.includes('logout=1'))leaving=true;
+  });
+  function retry(){
+    clearTimeout(sessionTimer);
+    if(!document.hidden)sessionTimer=setTimeout(session,12000);
+  }
   async function session(){
-    if(logout.disabled)return;
+    if(logout.disabled || admin?.disabled || document.hidden)return;
     clearTimeout(sessionTimer);
     const seq=++authSeq;
-    if(admin?.disabled)info.textContent='';
-    clearOwner();
     const s=await json(auth+'?action=session');
-    if(seq!==authSeq)return;
-    if(s?.ok && s.configured && typeof s.user?.login==='string' && /^[a-z0-9_]{1,25}$/.test(s.user.login)){
-      const id=s.user.id;
-      const validId=typeof id==='string' && /^[1-9]\d{0,19}$/.test(id);
-      showId(validId?id:null);
-      login.hidden=true;
-      account.hidden=false;
-      account.querySelector('summary span').textContent='@'+s.user.login;
-      const delay=Number.isFinite(s.revalidateAfter)?s.revalidateAfter:300;
-      sessionTimer=setTimeout(session,Math.min(3600,Math.max(delay,5))*1000);
-      if(!validId)return;
-    }else visitor(s?.ok===true && s.configured===true && s.user===null);
-    // Discover the button independently from the location. A fresh, same-origin
-    // owner POST is required to open it. The response never enters local storage.
-    if(!admin || (!account.hidden && s?.user?.login!=='4ddthor'))return;
+    if(seq!==authSeq || document.hidden)return;
+    // Do not treat a temporary outage as a logout or clear buttons mid-request.
+    if(!s?.ok){retry();return;}
+    const user=s.configured?s.user:null;
+    if(user && !(validLogin(user.login) && typeof user.id==='string' && /^[1-9]\d{0,19}$/.test(user.id))){
+      visitor(true);verified=false;retry();return;
+    }
+    const next=user?.login||'';
+    if(member!==next){
+      if(next!=='4ddthor' || !workspace)clearOwner();
+      previousPaint=0;verified=false;
+    }
+    if(user){
+      paintMember(user.login);
+      showId(user.id);
+    }else{
+      visitor(s.configured===true,false);
+    }
+    const delay=Number.isFinite(s.revalidateAfter)?s.revalidateAfter:300;
+    sessionTimer=setTimeout(session,Math.min(300,Math.max(delay,5))*1000);
+    if(!admin)return;
+    if(user && user.login!=='4ddthor'){
+      clearOwner();verified=true;
+      if(workspace)location.replace('/');
+      return;
+    }
     const access=await json(owner);
     if(seq!==authSeq || document.hidden)return;
-    admin.hidden=!(access?.owner===true && !account.hidden || access?.admin===true);
-    if(workspace && access && admin.hidden)location.replace('/');
-    if(!admin.hidden && workspace && !location.search)admin.setAttribute('aria-current','page');
+    if(!access || typeof access.owner!=='boolean'){retry();return;}
+    verified=true;
+    const allowed=access.owner===true && !!user || access.admin===true;
+    if(!allowed){
+      clearOwner();
+      if(workspace)location.replace('/');
+      return;
+    }
+    admin.hidden=false;
+    if(workspace && !location.search)admin.setAttribute('aria-current','page');
   }
   admin?.addEventListener('click',async()=>{
     if(admin.hidden || admin.disabled || logout.disabled || document.hidden)return;
@@ -144,6 +207,7 @@
       location.assign(grant.path);
       return;
     }
+    verified=false;previousPaint=0;
     notice.textContent=t('Sign in again to open Admin.','Skráðu þig inn aftur.');
     notice.hidden=false;
     sessionTimer=setTimeout(session,5000);
@@ -153,12 +217,12 @@
     const seq=++liveSeq;
     const state=await json('/.netlify/functions/hall-live',{credentials:'omit',cache:'default'});
     if(seq!==liveSeq)return;
-    setLive(state?.status);
+    if(state)setLive(state.status);
     streamTimer=setTimeout(liveStatus,60000+Math.random()*6000);
   }
   logout.addEventListener('click',async()=>{
     if(logout.disabled)return;
-    logout.disabled=true;
+    logout.disabled=true;previousPaint=0;verified=false;
     clearOwner();
     clearTimeout(sessionTimer); ++authSeq;
     info.textContent='';
@@ -178,7 +242,7 @@
   function pause(){
     ++liveSeq; ++authSeq;
     clearTimeout(sessionTimer); clearTimeout(streamTimer);
-    expand(false); visitor(false); setLive('unknown');
+    expand(false);
   }
   function resume(){
     if(document.hidden || !/^https?:$/.test(location.protocol))return;
@@ -196,7 +260,8 @@
     }).observe(panel,{childList:true,subtree:true,attributeFilter:['hidden'],attributes:true});
   }
   document.addEventListener('visibilitychange',()=>document.hidden?pause():resume());
-  window.addEventListener('pagehide',pause);
+  window.addEventListener('pagehide',()=>{keepDisplay();pause();});
   window.addEventListener('pageshow',e=>{if(e.persisted)resume();});
+  restoreDisplay();
   resume();
 })();

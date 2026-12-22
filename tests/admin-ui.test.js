@@ -86,6 +86,7 @@ test("directory storage failure blocks editing and is not represented as zero pa
   assert.equal(app.nodes.get("summary-total").textContent, "—");
   assert.equal(app.nodes.get("directory-error").hidden, false);
   assert.equal(app.nodes.get("partner-list").children.length, 0);
+  assert.equal(app.nodes.get("smt-campaign").hidden, false);
   assert.equal(app.calls.some(call => call.url.includes("partner-stats")), false);
   assert.match(app.nodes.get("directory-status").textContent, /unavailable/);
   assert.equal(app.nodes.get("partner-search").disabled, true);
@@ -96,7 +97,10 @@ test("existing admin links the hunt manager and keeps unauthorized hunt requests
   const page = renderAdminPage();
   const workspace = require("../netlify/lib/owner-route.js").ownerPath();
   assert.ok(page.includes(`class="tool-card" href="${workspace}?view=hunts"`));
-  assert.ok(page.includes(`class="tool-card" href="${workspace}/7smt"`));
+  assert.ok(!page.slice(0, page.indexOf('class="campaigns-section"')).includes("/7smt"));
+  const campaignGrid = page.slice(page.indexOf('class="partner-grid"'));
+  assert.ok(campaignGrid.includes(`href="${workspace}/7smt"`));
+  assert.match(campaignGrid, /id="smt-campaign"[\s\S]*SoccerMatchToday/);
   assert.ok(page.includes(require("../netlify/lib/render-hall.cjs").header("admin")));
   for (const asset of ["hall-nav.css", "hall-nav.js", "hall-profile.css", "hall-profile.js"]) assert.ok(page.includes("/assets/" + asset));
   assert.match(page, /data-hall-page="admin"/);
@@ -114,7 +118,7 @@ test("existing admin links the hunt manager and keeps unauthorized hunt requests
 test("independent report failures preserve useful data without inventing zero or fetching dashboard payment ledgers", async () => {
   const records = structuredClone(fixture); records[1].name = "<img src=x>";
   const app = await start({ directory: () => ({ ok: true, partners: records }), stats: code => code === "t1" ? { status: 503 } : { ok: true, metrics: { visits: 9, ngr: 20 }, range: { key: "month" } } });
-  assert.equal(app.nodes.get("summary-total").textContent, "2");
+  assert.equal(app.nodes.get("summary-total").textContent, "3");
   assert.equal(app.nodes.get("summary-ready").textContent, "1");
   assert.match(app.card("t1").find("partner-source").textContent, /unavailable/);
   assert.match(app.card("t1").find("partner-metrics").textContent, /—/);
@@ -131,10 +135,36 @@ test("search and private workflow filtering use registry data", async () => {
   app.nodes.get("partner-search").fire("input");
   assert.equal(app.card("t1").hidden, true);
   assert.equal(app.card("t2").hidden, false);
+  assert.equal(app.nodes.get("smt-campaign").hidden, true);
   app.nodes.get("partner-search").value = "";
   app.nodes.get("workflow-filter").value = "paused";
   app.nodes.get("workflow-filter").fire("change");
   assert.equal(app.nodes.get("no-matches").hidden, false);
+});
+
+test("T7 appears with campaigns and never uses the numbered partner stats API", async () => {
+  const app = await start();
+  const smt = app.nodes.get("smt-campaign");
+  assert.equal(smt.hidden, false);
+  assert.match(app.nodes.get("directory-status").textContent, /^3 of 3/);
+  for (const query of ["T7", "t7smt", "SoccerMatchToday", "soccer match today"]) {
+    app.nodes.get("partner-search").value = query;
+    app.nodes.get("partner-search").fire("input");
+    assert.equal(smt.hidden, false);
+    assert.equal(app.card("t1").hidden, true);
+    assert.equal(app.card("t2").hidden, true);
+    assert.equal(app.nodes.get("no-matches").hidden, true);
+    assert.match(app.nodes.get("directory-status").textContent, /^1 of 3/);
+  }
+  app.nodes.get("workflow-filter").value = "active";
+  app.nodes.get("workflow-filter").fire("change");
+  assert.equal(smt.hidden, true);
+  app.nodes.get("workflow-filter").value = "separate";
+  app.nodes.get("workflow-filter").fire("change");
+  assert.equal(smt.hidden, false);
+  assert.equal(app.calls.some(call => /partner=t7|7smt/.test(call.url)), false);
+  app.events.get("thorshall:admin-session-expired")();
+  assert.equal(smt.hidden, true);
 });
 
 test("private note saves use expected revision and an ambiguous retry keeps the identical payload", async () => {
