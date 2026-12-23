@@ -4,10 +4,11 @@ const desktop = {
   width:2023, height:777,
   fires:[[1436,441,.81],[1655,440,.83],[1392,535,1],[1762,536,1]],
   flags:[
-    [[282,1252,1295],[325,1250,1293],[355,1245,1290],[380,1231,1281],
-     [400,1211,1260],[425,1194,1227],[441,1194,1206]],
-    [[237,1881,1943],[320,1879,1943],[368,1872,1938],[396,1860,1930],
-     [425,1849,1910],[449,1854,1904],[480,1872,1882]]
+    [[282,1252,1295],[320,1251,1293],[350,1247,1291],[370,1241,1286],
+     [385,1229,1277],[400,1226,1262],[410,1221,1243],[418,1217,1229],[425,1213,1219]],
+    [[240,1881,1943],[320,1881,1942],[340,1879,1941],[360,1874,1939],
+     [380,1869,1935],[398,1878,1928],[411,1872,1920],[420,1871,1908],
+     [433,1870,1892],[446,1869,1879],[455,1870,1876]]
   ],
   water:[0,585,1180,192],
   shore:[[0,599],[760,586],[928,585],[900,615],[854,649],[960,670],[1178,693],[1134,777],[0,777]],
@@ -19,10 +20,10 @@ const portrait = {
   width:1086, height:1448,
   fires:[[671,644,.57],[826,642,.60],[643,706,.72],[900,706,.72]],
   flags:[
-    [[531,546,575],[575,544,575],[600,534,570],[620,519,553],
-     [635,505,530],[648,506,515]],
-    [[505,984,1029],[565,982,1029],[605,975,1025],[625,970,1013],
-     [645,965,1004],[675,981,988]]
+    [[531,546,575],[550,546,575],[570,544,575],[590,540,573],
+     [605,534,568],[617,532,556],[622,529,546],[626,527,539],[631,524,530]],
+    [[505,984,1029],[570,984,1029],[593,981,1028],[608,979,1024],
+     [621,984,1017],[630,982,1010],[640,981,994],[648,979,986]]
   ],
   water:[0,740,1086,330],
   shore:[[0,747],[345,740],[298,793],[473,826],[453,861],[650,890],[1086,941],[1086,1070],[0,1070]],
@@ -102,11 +103,11 @@ function brazier(root, [x,y,size], index) {
   };
 }
 
-// The crossbar stays fixed. A travelling fold in the hanging fabric changes
-// its depth, projected width and lighting, with most motion at the split hem.
+// Each outline follows the continuous cloth, stopping inside the split hem.
+// The original photo supplies the silhouette, crossbar and loose threads.
 function banner(root, photo, outline, index) {
-  const left = min(...outline.map(p=>p[1]))-12, top = outline[0][0];
-  const w = max(...outline.map(p=>p[2]))-left+4, h = outline.at(-1)[0]-top+6;
+  const left = min(...outline.map(p=>p[1])), top = outline[0][0];
+  const w = max(...outline.map(p=>p[2]))-left+1, h = outline.at(-1)[0]-top+1;
   const ctx = layer(root,'banner',left,top,w,h);
   const texture = surface(w,h,true);
   texture.drawImage(photo,left,top,w,h,0,0,w,h);
@@ -118,30 +119,39 @@ function banner(root, photo, outline, index) {
     while (segment < outline.length-1 && top+y>outline[segment][0]) segment++;
     const a=outline[segment-1], b=outline[segment], f=clamp((top+y-a[0])/(b[0]-a[0]));
     const lo=a[1]+(b[1]-a[1])*f-left, hi=a[2]+(b[2]-a[2])*f-left;
-    const start=max(0,Math.floor(lo)-11), end=min(w-1,Math.ceil(hi)+10);
+    const start=Math.ceil(lo), end=Math.floor(hi), span=end-start;
     const v=y/h, weight=smooth(v*.96)*(.26+.74*v);
-    rows.push({start,end,lo,hi,v,weight});
-    for (let x=start;x<end;x++) {
-      dst[(y*w+x)*4+3]=255*smooth((x-start)/7)*smooth((end-x)/6)*smooth((h-y)/7)*smooth(y/8);
+    const reach=min(h*.028,span*.10);
+    rows.push({start,end,span,reach,v,weight});
+    const alpha=255*smooth(y/8)*smooth((h-1-y)/7);
+    for (let x=start+1;x<end;x++) {
+      dst[(y*w+x)*4+3]=alpha*smooth(min(x-start,end-x)/2);
     }
   }
   return (time,wind) => {
     const phase = time*2.38 + index*1.36 + wind*.6;
     for (let y=0;y<h;y++) {
-      const {start,end,lo,hi,v,weight}=rows[y];
+      const {start,end,span,reach,v,weight}=rows[y];
       const wave = phase-v*7.4;
       const lift = sin(wave)+.36*sin(wave*1.91+.7);
-      const drift = weight*h*.028*(wind*.42+lift*.83);
+      const drift = reach*(wind*.42+lift*.83);
       const fold = cos(wave-.54);
+      const depth = min(1.8,span*.05)*fold;
       const row=y*w;
-      for (let x=start;x<end;x++) {
-        const u=clamp((x-lo)/(hi-lo));
-        const curve=4*u*(1-u);
-        const offset=drift*(1-.24*u)+weight*fold*curve*1.8;
-        const sx=min(w-1.01,max(0,x+offset)), ix=Math.floor(sx), i=(row+ix)*4, frac=sx-ix;
-        const light=1+weight*(.22*fold*(1-2*u)+.085*lift*curve);
+      for (let x=start+1;x<end;x++) {
+        const u=(x-start)/span, curve=4*u*(1-u);
+        const flex=weight*curve;
+        const offset=flex*(drift*(1-.24*u)+depth*curve);
+        // Keep all four cubic texture samples on fabric, even in a gust.
+        const sx=min(end-1,max(start+1,x+offset)), ix=min(end-2,Math.floor(sx));
+        const i=(row+ix)*4, t=sx-ix, k=.5*t*(1-t);
+        const light=1+flex*(.22*fold*(1-2*u)+.085*lift*curve);
         const p=(row+x)*4;
-        for(let c=0;c<3;c++) dst[p+c]=(src[i+c]+frac*(src[i+c+4]-src[i+c]))*light;
+        for(let c=0;c<3;c++) {
+          const j=i+c, a=src[j], b=src[j+4];
+          const detail=(1-t)*(2*a-src[j-4]-b)+t*(2*b-a-src[j+8]);
+          dst[p+c]=(a+t*(b-a)+k*detail)*light;
+        }
       }
     }
     ctx.putImageData(frame,0,0);

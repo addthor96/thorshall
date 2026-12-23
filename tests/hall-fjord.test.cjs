@@ -8,6 +8,61 @@ const read=file=>fs.readFileSync(path.join(__dirname,'..','assets',file),'utf8')
 const animation=read('hall-fjord.js');
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
+test('a breeze moves only the fabric and never samples or paints scenery on either layout',()=>{
+  let bounds,frame;
+  const pixels=(w,h)=>({data:new Uint8ClampedArray(w*h*4)});
+  const document={createElement:()=>({
+    style:{},getContext(){return {
+      canvas:this,createImageData:pixels,
+      drawImage(photo,left,top,w,h){
+        bounds=Array.from({length:h},(_,y)=>{
+          const i=photo.findIndex(([row])=>row>=top+y);
+          if(i<0)return [Infinity,-Infinity];
+          const a=photo[Math.max(i-1,0)],b=photo[i];
+          const f=i?(top+y-a[0])/(b[0]-a[0]):0;
+          return [1,2].map(k=>a[k]+(b[k]-a[k])*f-left);
+        });
+      },
+      getImageData(x,y,w,h){
+        // Only the background has red. The green stripes expose cloth motion.
+        const image=pixels(w,h);
+        bounds.forEach(([lo,hi],row)=>{
+          for(let col=0;col<w;col++){
+            const p=4*(row*w+col);
+            image.data[p]=col<lo||col>hi?255:0;
+            image.data[p+1]=col%6<3?210:30;
+            image.data[p+3]=255;
+          }
+        });
+        return image;
+      },
+      putImageData(image){frame=image.data;}
+    };}
+  })};
+  const {banner,desktop,portrait}=vm.runInNewContext(
+    animation.replace('export function start','function start')+'\n({banner,desktop,portrait})',{document});
+  for(const layout of [desktop,portrait])layout.flags.forEach((outline,index)=>{
+    let canvas;
+    const draw=banner({append(el){canvas=el;}},outline,outline,index);
+    draw(0,.65);
+    const first=frame.slice();
+    let moved=0;
+    for(const t of [.5,1.5,2.5]){
+      draw(t,1.18);
+      bounds.forEach(([lo,hi],y)=>{
+        for(let x=0;x<canvas.width;x++){
+          const p=4*(y*canvas.width+x);
+          if(y===0||y===canvas.height-1||x<=lo||x>=hi)assert.equal(frame[p+3],0);
+          if(!frame[p+3])continue;
+          assert.equal(frame[p],0,'scenery leaked into the moving cloth');
+          if(Math.abs(frame[p+1]-first[p+1])>60)moved++;
+        }
+      });
+    }
+    assert.ok(moved>canvas.height,'folds should still move visibly');
+  });
+});
+
 test('a failed giveaway refresh shows a status in place, and a reported zero is a real amount',async()=>{
   let refresh, data;
   const output={textContent:'—',classList:{toggle(){}},
