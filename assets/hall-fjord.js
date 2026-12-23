@@ -4,11 +4,16 @@ const desktop = {
   width:2023, height:777,
   fires:[[1436,441,.81],[1655,440,.83],[1392,535,1],[1762,536,1]],
   flags:[
-    [[282,1252,1295],[320,1251,1293],[350,1247,1291],[370,1241,1286],
-     [385,1229,1277],[400,1226,1262],[410,1221,1243],[418,1217,1229],[425,1213,1219]],
-    [[240,1881,1943],[320,1881,1942],[340,1879,1941],[360,1874,1939],
-     [380,1869,1935],[398,1878,1928],[411,1872,1920],[420,1871,1908],
-     [433,1870,1892],[446,1869,1879],[455,1870,1876]]
+    [[1252,283],[1251,310],[1248,340],[1244,360],[1240,370],[1232,380],[1225,390],
+     [1216,398],[1209,402],[1202,411],[1199,418],[1193,429],[1194,429],[1202,417],[1206,412],
+     [1225,401],[1219,411],[1215,421],[1209,427],[1206,436],[1202,442],[1203,442],[1213,430],
+     [1222,424],[1243,413],[1264,400],[1275,390],[1282,380],[1288,370],[1292,350],
+     [1294,322],[1296,283]],
+    [[1880,242],[1880,307],[1877,340],[1871,368],[1863,380],[1856,399],[1850,419],
+     [1855,437],[1860,446],[1861,446],[1856,430],[1855,422],[1860,419],[1869,411],[1881,395],
+     [1870,419],[1867,445],[1869,458],[1874,469],[1884,482],[1885,482],[1876,466],[1876,458],
+     [1880,447],[1892,433],[1909,421],[1902,439],[1903,450],[1904,450],[1905,441],[1913,420],
+     [1921,411],[1933,390],[1940,369],[1943,330],[1945,242]]
   ],
   water:[0,585,1180,192],
   shore:[[0,599],[760,586],[928,585],[900,615],[854,649],[960,670],[1178,693],[1134,777],[0,777]],
@@ -20,10 +25,14 @@ const portrait = {
   width:1086, height:1448,
   fires:[[671,644,.57],[826,642,.60],[643,706,.72],[900,706,.72]],
   flags:[
-    [[531,546,575],[550,546,575],[570,544,575],[590,540,573],
-     [605,534,568],[617,532,556],[622,529,546],[626,527,539],[631,524,530]],
-    [[505,984,1029],[570,984,1029],[593,981,1028],[608,979,1024],
-     [621,984,1017],[630,982,1010],[640,981,994],[648,979,986]]
+    [[545,532],[545,552],[543,570],[539,590],[535,600],[528,610],[518,620],
+     [512,629],[506,638],[507,638],[516,628],[530,618],[523,632],[518,636],[516,642],
+     [511,648],[512,648],[522,638],[537,629],[553,620],[565,611],[571,600],[575,586],
+     [577,554],[577,532]],
+    [[983,506],[983,564],[981,588],[977,605],[972,616],[969,630],[969,645],[970,645],
+     [971,635],[974,632],[979,629],[986,618],[980,639],[977,650],[979,662],
+     [985,671],[986,671],[981,661],[982,655],[988,646],[998,637],[1010,631],[1004,642],
+     [1004,649],[1005,649],[1006,642],[1013,629],[1023,615],[1030,598],[1031,566],[1031,506]]
   ],
   water:[0,740,1086,330],
   shore:[[0,747],[345,740],[298,793],[473,826],[453,861],[650,890],[1086,941],[1086,1070],[0,1070]],
@@ -103,54 +112,96 @@ function brazier(root, [x,y,size], index) {
   };
 }
 
-// Each outline follows the continuous cloth, stopping inside the split hem.
-// The original photo supplies the silhouette, crossbar and loose threads.
-function banner(root, photo, outline, index) {
-  const left = min(...outline.map(p=>p[1])), top = outline[0][0];
-  const w = max(...outline.map(p=>p[2]))-left+1, h = outline.at(-1)[0]-top+1;
-  const ctx = layer(root,'banner',left,top,w,h);
-  const texture = surface(w,h,true);
+// Cut the cloth out of the photo once. A scanline can cross several separate
+// tails. Each gap must show the stationary scenery, even as the hem sways.
+function clothSpans(outline,y,left) {
+  const edges=[];
+  let [ax,ay]=outline.at(-1);
+  for(const [bx,by] of outline) {
+    if ((ay>y)!==(by>y)) edges.push(ax+(bx-ax)*(y-ay)/(by-ay)-left);
+    ax=bx;
+    ay=by;
+  }
+  return edges.sort((a,b)=>a-b);
+}
+
+function banner(root,photo,outline,index) {
+  const left=min(...outline.map(p=>p[0]))-10, top=outline[0][1];
+  const w=max(...outline.map(p=>p[0]))-left+10, h=max(...outline.map(p=>p[1]))-top;
+  const ctx=layer(root,'banner',left,top,w,h);
+  const texture=surface(w,h,true);
   texture.drawImage(photo,left,top,w,h,0,0,w,h);
-  const src = texture.getImageData(0,0,w,h).data;
-  const frame = ctx.createImageData(w,h), dst = frame.data;
-  const rows = [];
-  let segment = 1;
-  for (let y=0;y<h;y++) {
-    while (segment < outline.length-1 && top+y>outline[segment][0]) segment++;
-    const a=outline[segment-1], b=outline[segment], f=clamp((top+y-a[0])/(b[0]-a[0]));
-    const lo=a[1]+(b[1]-a[1])*f-left, hi=a[2]+(b[2]-a[2])*f-left;
-    const start=Math.ceil(lo), end=Math.floor(hi), span=end-start;
-    const v=y/h, weight=smooth(v*.96)*(.26+.74*v);
-    const reach=min(h*.028,span*.10);
-    rows.push({start,end,span,reach,v,weight});
-    const alpha=255*smooth(y/8)*smooth((h-1-y)/7);
-    for (let x=start+1;x<end;x++) {
-      dst[(y*w+x)*4+3]=alpha*smooth(min(x-start,end-x)/2);
+  const src=texture.getImageData(0,0,w,h).data;
+  const frame=ctx.createImageData(w,h), dst=frame.data;
+  const still=src.slice(), rows=[];
+  for(let p=3;p<still.length;p+=4) still[p]=0;
+  for(let y=0;y<h;y++) {
+    const edges=clothSpans(outline,top+y+.5,left);
+    const v=y/h, weight=smooth((v-.035)*1.1), alpha=255*smooth(y/(h*.16));
+    const spans=[];
+    for(let k=0;k<edges.length;k+=2) {
+      const lo=edges[k], hi=edges[k+1], width=hi-lo;
+      // Sample inside the weave, away from the sky mixed into the WebP edge.
+      const inset=min(width*.5,1.8);
+      const start=Math.round(lo+inset-.5), end=Math.round(hi-inset-.5);
+      spans.push({lo,hi,width,start,end});
+    }
+    // Fill only the sliver that can be uncovered. Bridge very narrow gaps so
+    // a neighbouring tassel can never be copied into the stationary layer.
+    for(let k=0;k<edges.length;k+=2) {
+      const margin=v>.7 ? 3 : 2;
+      const a=Math.floor(edges[k])-margin;
+      while(k+2<edges.length && edges[k+2]-edges[k+1]<5) k+=2;
+      const b=Math.ceil(edges[k+1])+margin-1;
+      const l=(y*w+a)*4, r=(y*w+b)*4;
+      for(let p=l+4;p<r;p+=4) {
+        const f=smooth((p-l)/(r-l));
+        for(let c=0;c<3;c++) still[p+c]=src[l+c]*(1-f)+src[r+c]*f;
+        still[p+3]=alpha;
+      }
+    }
+    rows.push({v,weight,alpha,spans});
+  }
+  // Continue the colours from above and below as well. This keeps individual
+  // roof shingles and window highlights from stretching into horizontal lines.
+  const stride=w*4;
+  for(let pass=0;pass<10;pass++) {
+    for(let p=stride;p<still.length-stride;p+=4) {
+      if(!still[p+3]) continue;
+      for(let j=p;j<p+3;j++) {
+        still[j]=(still[j-4]+still[j+4]+still[j-stride]+still[j+stride])*.25;
+      }
     }
   }
-  return (time,wind) => {
-    const phase = time*2.38 + index*1.36 + wind*.6;
-    for (let y=0;y<h;y++) {
-      const {start,end,span,reach,v,weight}=rows[y];
-      const wave = phase-v*7.4;
-      const lift = sin(wave)+.36*sin(wave*1.91+.7);
-      const drift = reach*(wind*.42+lift*.83);
-      const fold = cos(wave-.54);
-      const depth = min(1.8,span*.05)*fold;
-      const row=y*w;
-      for (let x=start+1;x<end;x++) {
-        const u=(x-start)/span, curve=4*u*(1-u);
-        const flex=weight*curve;
-        const offset=flex*(drift*(1-.24*u)+depth*curve);
-        // Keep all four cubic texture samples on fabric, even in a gust.
-        const sx=min(end-1,max(start+1,x+offset)), ix=min(end-2,Math.floor(sx));
-        const i=(row+ix)*4, t=sx-ix, k=.5*t*(1-t);
-        const light=1+flex*(.22*fold*(1-2*u)+.085*lift*curve);
-        const p=(row+x)*4;
-        for(let c=0;c<3;c++) {
-          const j=i+c, a=src[j], b=src[j+4];
-          const detail=(1-t)*(2*a-src[j-4]-b)+t*(2*b-a-src[j+8]);
-          dst[p+c]=(a+t*(b-a)+k*detail)*light;
+  const reach=photo.naturalWidth===portrait.width ? 5.9 : 4.8;
+  return (time,wind)=>{
+    dst.set(still);
+    const phase=time*1.9-index*.76+wind*.24;
+    for(let y=0;y<h;y++) {
+      const {v,weight,alpha,spans}=rows[y];
+      if(!alpha) continue;
+      // Lag increases down the hanging fabric. The pole and stitching stay put.
+      const wave=phase-v*4.6;
+      const sway=.8*sin(wave)+.2*sin(phase*1.63-v*7.4+.8);
+      const shift=reach*weight*(sway-.22*wind-.09);
+      const fold=cos(wave-.6), row=y*w;
+      for(const {lo,hi,width,start,end} of spans) {
+        const a=lo+shift, b=hi+shift;
+        const curl=weight*min(width*.06,2.2)*fold;
+        for(let x=Math.floor(a);x<b;x++) {
+          const coverage=min(x+1,b)-max(x,a);
+          const u=clamp((x+.5-a)/width), curve=4*u*(1-u);
+          const sx=min(end,max(start,x-shift+curve*curl));
+          const ix=Math.floor(sx), i=(row+ix)*4, p=(row+x)*4;
+          const t=sx-ix, k=.5*t*(1-t);
+          const light=1+weight*curve*(.22*fold*(1-2*u)+.09*sway);
+          for(let c=0;c<3;c++) {
+            const j=i+c, m=src[j], n=src[j+4];
+            const detail=(1-t)*(2*m-src[j-4]-n)+t*(2*n-m-src[j+8]);
+            const cloth=(m+t*(n-m)+k*detail)*light;
+            dst[p+c]+=coverage*(cloth-dst[p+c]);
+          }
+          dst[p+3]=alpha;
         }
       }
     }

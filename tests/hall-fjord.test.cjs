@@ -8,58 +8,81 @@ const read=file=>fs.readFileSync(path.join(__dirname,'..','assets',file),'utf8')
 const animation=read('hall-fjord.js');
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
-test('a breeze moves only the fabric and never samples or paints scenery on either layout',()=>{
-  let bounds,frame;
+test('the breeze sways each split hem smoothly while the seam and scenery stay put',()=>{
+  let original,frame;
   const pixels=(w,h)=>({data:new Uint8ClampedArray(w*h*4)});
   const document={createElement:()=>({
     style:{},getContext(){return {
       canvas:this,createImageData:pixels,
       drawImage(photo,left,top,w,h){
-        bounds=Array.from({length:h},(_,y)=>{
-          const i=photo.findIndex(([row])=>row>=top+y);
-          if(i<0)return [Infinity,-Infinity];
-          const a=photo[Math.max(i-1,0)],b=photo[i];
-          const f=i?(top+y-a[0])/(b[0]-a[0]):0;
-          return [1,2].map(k=>a[k]+(b[k]-a[k])*f-left);
-        });
-      },
-      getImageData(x,y,w,h){
-        // Only the background has red. The green stripes expose cloth motion.
-        const image=pixels(w,h);
-        bounds.forEach(([lo,hi],row)=>{
-          for(let col=0;col<w;col++){
-            const p=4*(row*w+col);
-            image.data[p]=col<lo||col>hi?255:0;
-            image.data[p+1]=col%6<3?210:30;
-            image.data[p+3]=255;
+        // Paint a solid green silhouette on striped red scenery, independently
+        // of the renderer's scanlines, so motion and ghost edges are measurable.
+        original=pixels(w,h);
+        for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+          const px=x+left+.5,py=y+top+.5;
+          let inside=false, [ax,ay]=photo.outline.at(-1);
+          for(const [bx,by] of photo.outline){
+            if((ay>py)!==(by>py) && px<ax+(py-ay)*(bx-ax)/(by-ay))inside=!inside;
+            ax=bx;ay=by;
           }
-        });
-        return image;
+          const p=4*(y*w+x);
+          original.data[p]=inside?0:150+(x%3)*50;
+          original.data[p+1]=inside?200:0;
+          original.data[p+3]=255;
+        }
       },
+      getImageData(){return original;},
       putImageData(image){frame=image.data;}
     };}
   })};
   const {banner,desktop,portrait}=vm.runInNewContext(
-    animation.replace('export function start','function start')+'\n({banner,desktop,portrait})',{document});
+    animation.replace('export function start','function start')+'\n({banner,desktop,portrait})',{document,Math});
   for(const layout of [desktop,portrait])layout.flags.forEach((outline,index)=>{
     let canvas;
-    const draw=banner({append(el){canvas=el;}},outline,outline,index);
-    draw(0,.65);
-    const first=frame.slice();
-    let moved=0;
-    for(const t of [.5,1.5,2.5]){
-      draw(t,1.18);
-      bounds.forEach(([lo,hi],y)=>{
-        for(let x=0;x<canvas.width;x++){
-          const p=4*(y*canvas.width+x);
-          if(y===0||y===canvas.height-1||x<=lo||x>=hi)assert.equal(frame[p+3],0);
-          if(!frame[p+3])continue;
-          assert.equal(frame[p],0,'scenery leaked into the moving cloth');
-          if(Math.abs(frame[p+1]-first[p+1])>60)moved++;
-        }
-      });
+    const photo={outline,naturalWidth:layout.width};
+    const draw=banner({append(el){canvas=el;}},photo,outline,index);
+    const {width:w,height:h}=canvas;
+    const green=(p)=>original.data[p+1]+(frame[p+1]-original.data[p+1])*frame[p+3]/255;
+    const travel=[];
+    // Each artwork has a clear gap between two or more tails at this row.
+    const row=Math.floor(h*.78)*w;
+    let expected=0;
+    for(let x=1;x<w;x++){
+      const p=4*(row+x);
+      if(original.data[p+1]&&!original.data[p-3])expected++;
     }
-    assert.ok(moved>canvas.height,'folds should still move visibly');
+    assert.ok(expected>=2);
+    for(let n=0;n<=120;n++){
+      const t=n/30;
+      draw(t,.65+.34*Math.sin(t*1.68)+.19*Math.sin(t*3.07));
+      let runs=0,soft=0,inCloth=false;
+      for(let x=0;x<w;x++){
+        assert.equal(frame[x*4+3],0,'the top seam must stay fixed');
+        const p=4*(row+x),value=green(p);
+        if(value>100&&!inCloth)runs++;
+        if(value>8&&value<165)soft++;
+        if(value>165&&green(p-4)>165&&green(p+4)>165)assert.equal(frame[p],0,'scenery leaked into the fabric');
+        inCloth=value>100;
+      }
+      assert.equal(runs,expected,'a tail disappeared or left a ghost');
+      assert.ok(soft<=2*expected,'at most one antialiased pixel per edge');
+      // Track a subpixel crossing on the first free edge.
+      let x=0;
+      while(x<w && green(4*(row+x))<100)x++;
+      const pos=x+1-(green(4*(row+x))+green(4*(row+x-1)))/200;
+      if(n)assert.ok(Math.abs(pos-travel.at(-1))<.8,'a frame jumped');
+      travel.push(pos);
+      if(n%30===0)for(let y=0;y<h;y++){
+        let lo=0,hi=w-1;
+        while(lo<w&&!original.data[4*(y*w+lo)+1])lo++;
+        while(hi>=0&&!original.data[4*(y*w+hi)+1])hi--;
+        if(hi<lo)continue;
+        for(let col=0;col<w;col++)if(col<lo-9||col>hi+9)
+          assert.equal(frame[4*(y*w+col)+3],0,'background outside the sweep changed');
+      }
+    }
+    const sweep=Math.max(...travel)-Math.min(...travel);
+    assert.ok(sweep>=6 && sweep<=13,'the breeze should gently move the silhouette');
   });
 });
 
