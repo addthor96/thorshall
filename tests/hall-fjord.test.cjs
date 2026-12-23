@@ -43,7 +43,10 @@ test('the breeze sways each split hem smoothly while the seam and scenery stay p
     const draw=banner({append(el){canvas=el;}},photo,outline,index);
     const {width:w,height:h}=canvas;
     const green=(p)=>original.data[p+1]+(frame[p+1]-original.data[p+1])*frame[p+3]/255;
-    const travel=[];
+    const travel=[],body=[],spacing=[],length=[];
+    const range=values=>Math.max(...values)-Math.min(...values);
+    const crossing=(row,x)=>x+1-(green(4*(row+x))+green(4*(row+x-1)))/200;
+    const pole=outline.at(-1)[0]+1-(Math.min(...outline.map(p=>p[0]))-10);
     // Each artwork has a clear gap between two or more tails at this row.
     const row=Math.floor(h*.78)*w;
     let expected=0;
@@ -66,12 +69,27 @@ test('the breeze sways each split hem smoothly while the seam and scenery stay p
       }
       assert.equal(runs,expected,'a tail disappeared or left a ghost');
       assert.ok(soft<=2*expected,'at most one antialiased pixel per edge');
-      // Track a subpixel crossing on the first free edge.
+      // Track both tips separately, plus the cloth around the embroidery.
       let x=0;
       while(x<w && green(4*(row+x))<100)x++;
-      const pos=x+1-(green(4*(row+x))+green(4*(row+x-1)))/200;
+      const pos=crossing(row,x);
       if(n)assert.ok(Math.abs(pos-travel.at(-1))<.8,'a frame jumped');
       travel.push(pos);
+      while(x<w && green(4*(row+x))>=100)x++;
+      while(x<w && green(4*(row+x))<100)x++;
+      spacing.push(crossing(row,x)-pos);
+      const mid=Math.floor(h*.36)*w;
+      x=0;
+      while(x<w && green(4*(mid+x))<100)x++;
+      body.push(crossing(mid,x));
+      let last=h-1;
+      for(;last>=h-6;last--){
+        let visible=false;
+        for(let col=0;col<w;col++)if(green(4*(last*w+col))>50){visible=true;break;}
+        if(visible)break;
+      }
+      length.push(last);
+      for(let y=0;y<h;y++)assert.equal(frame[4*(y*w+pole)+3],0,'the pole stays still');
       if(n%30===0)for(let y=0;y<h;y++){
         let lo=0,hi=w-1;
         while(lo<w&&!original.data[4*(y*w+lo)+1])lo++;
@@ -81,8 +99,11 @@ test('the breeze sways each split hem smoothly while the seam and scenery stay p
           assert.equal(frame[4*(y*w+col)+3],0,'background outside the sweep changed');
       }
     }
-    const sweep=Math.max(...travel)-Math.min(...travel);
+    const sweep=range(travel);
     assert.ok(sweep>=6 && sweep<=13,'the breeze should gently move the silhouette');
+    assert.ok(range(body)>3.5 && range(body)<8,'the upper cloth should flex gently');
+    assert.ok(range(spacing)>1.5,'the free ends must not move in lockstep');
+    assert.ok(range(length)>=2 && range(length)<=4,'the trailing tip lifts and settles');
   });
 });
 
@@ -326,7 +347,8 @@ test('the three wave fields advance separately and the photo is uploaded only on
 
 for (const preview of [false,true]) test('fjord effects realign, pause and resume '+(preview?'with shore wash':'without changing the live shoreline'),()=>{
   const events={}, frames=new Map();
-  let serial=0, view, resize, width=1440, height=648, position='64% 27%', paints=0;
+  let serial=0, view, resize, width=1440, height=648, position='64% 27%';
+  let clock=0,cost=0,firePaints=0,bannerPaints=0;
   const waterDraws=new Map();
   const target={addEventListener(key,fn){events[key]=fn;},removeEventListener(key){delete events[key];}};
   const photo={...target,naturalWidth:2023,naturalHeight:777,getBoundingClientRect:()=>({width,height})};
@@ -348,14 +370,15 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
         return frame;
       },
       createRadialGradient:()=>gradient,createLinearGradient:()=>gradient,putImageData(frame){
-        if (this.canvas.className!=='fjord-ripples') {paints++;return;}
+        if (this.canvas.className==='fjord-banner') {bannerPaints++;return;}
+        if (this.canvas.className!=='fjord-ripples') {firePaints++;return;}
         const draws=waterDraws.get(this.canvas)||[];
         draws.push(frame.data.slice());
         waterDraws.set(this.canvas,draws);
       },drawImage(){},stroke(){},clearRect(){},fillRect(){},beginPath(){},closePath(){},lineTo(){},clip(){},translate(){},scale(){}};}
   })};
   const start=vm.runInNewContext(animation.replace('export function start','function start')+'\nstart;',{
-    document:doc,getComputedStyle:()=>({objectPosition:position}),performance:{now:()=>0},
+    document:doc,getComputedStyle:()=>({objectPosition:position}),performance:{now:()=>clock+=cost},
     IntersectionObserver:class{constructor(cb){view=cb;} observe(){}},
     ResizeObserver:class{constructor(cb){resize=cb;} observe(){}},
     requestAnimationFrame:fn=>{frames.set(++serial,fn);return serial;},cancelAnimationFrame:id=>frames.delete(id)
@@ -399,12 +422,15 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
   assert.equal(root.children.filter(n=>n.className==='fjord-ripples').length,1);
   assert.ok(Math.abs(parseFloat(root.style.left)-(width-2023*height/777)*.64)<.001);
   step(10);step(26);
+  assert.equal(firePaints,4);
+  assert.equal(bannerPaints,4,'only banners draw on the intermediate frame');
   assert.equal(waterDraws.get(wide).length,1);
   step(44);
   const draws=waterDraws.get(wide);
   assert.equal(draws.length,2);
   assert.notDeepEqual(draws[0],draws[1]);
-  assert.equal(paints,12);
+  assert.equal(firePaints,8);
+  assert.equal(bannerPaints,6);
   width=1366;resize();events.load();
   assert.equal(checkWater(1180,192,.44),wide);
   width=375;height=500;position='50% 50%';
@@ -414,8 +440,11 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
   const water=checkWater(1086,330,.34);
   assert.ok(Math.abs(parseFloat(root.style.left))<.001);
   assert.equal(frames.size,1);
-  step(75);
-  assert.equal(paints,18);
+  cost=40;
+  step(75);step(91);
+  cost=0;
+  assert.equal(firePaints,12);
+  assert.equal(bannerPaints,8,'skip extra frames under load');
   const mobileDraws=waterDraws.get(water);
   assert.equal(mobileDraws.length,1);
   for(const w of [320,390,430,640]){
@@ -424,7 +453,7 @@ for (const preview of [false,true]) test('fjord effects realign, pause and resum
     assert.equal(root.children.find(n=>n.className==='fjord-ripples'),water);
     assert.equal(frames.size,1);
   }
-  assert.ok(paints>18);
+  assert.ok(firePaints>12 && bannerPaints>8);
   for(const change of [value=>{doc.hidden=value;events.visibilitychange();},
     value=>{reduced.matches=value;events.change();},value=>view([{isIntersecting:!value}])]){
     change(true);assert.equal(frames.size,0);assert.equal(root.hidden,true);

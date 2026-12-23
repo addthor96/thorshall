@@ -134,17 +134,41 @@ function banner(root,photo,outline,index) {
   const src=texture.getImageData(0,0,w,h).data;
   const frame=ctx.createImageData(w,h), dst=frame.data;
   const still=src.slice(), rows=[];
+  // The outline runs down one side of each tail and up the other. Keep its
+  // identity even below a shorter neighbour, where the span indices change.
+  const tips=[];
+  let fork=0;
+  for(let i=1;i<outline.length-1;i++) {
+    const y=outline[i][1];
+    if(y===outline[i+1][1]) tips.push({bottom:y-top,rows:[],lift:0});
+    if(y<outline[i-1][1] && y<outline[i+1][1]) fork=max(fork,y-top);
+  }
+  const seam=outline.at(-1)[0]-outline[0][0], pole=outline.at(-1)[0]+1-left;
+  // A diagonal ripple reaches opposite edges at different times. Cache the
+  // transverse phase so the hot loop only needs two products per edge.
+  function edge(x) {
+    const angle=4.4*(left+x-outline[0][0])/seam;
+    return {s:sin(angle),c:cos(angle)};
+  }
   for(let p=3;p<still.length;p+=4) still[p]=0;
   for(let y=0;y<h;y++) {
     const edges=clothSpans(outline,top+y+.5,left);
-    const v=y/h, weight=smooth((v-.035)*1.1), alpha=255*smooth(y/(h*.16));
+    const v=y/h, alpha=255*smooth(y/(h*.16));
+    const weight=.55*smooth((v-.025)*1.08)+.45*smooth((v-.025)*2.1);
+    const flex=smooth((v-.025)*2.4)*(1-smooth((v-.53)*9));
+    const ripple=.65*weight+1.1*smooth((v-.52)*2.35);
+    const tails=y>=fork ? tips.filter(t=>t.bottom>y) : [];
     const spans=[];
     for(let k=0;k<edges.length;k+=2) {
       const lo=edges[k], hi=edges[k+1], width=hi-lo;
       // Sample inside the weave, away from the sky mixed into the WebP edge.
       const inset=min(width*.5,1.8);
       const start=Math.round(lo+inset-.5), end=Math.round(hi-inset-.5);
-      spans.push({lo,hi,width,start,end});
+      const tip=tails[k/2];
+      const lift=tip ? smooth((y-fork)/(tip.bottom-fork)) : 0;
+      const span={lo,hi,width,start,end,west:edge(lo),east:edge(hi),tip,lift};
+      if(tip) tip.rows[y-fork]=span;
+      spans.push(span);
     }
     // Fill only the sliver that can be uncovered. Bridge very narrow gaps so
     // a neighbouring tassel can never be copied into the stationary layer.
@@ -152,7 +176,7 @@ function banner(root,photo,outline,index) {
       const margin=v>.7 ? 3 : 2;
       const a=Math.floor(edges[k])-margin;
       while(k+2<edges.length && edges[k+2]-edges[k+1]<5) k+=2;
-      const b=Math.ceil(edges[k+1])+margin-1;
+      const b=min(pole-1,Math.ceil(edges[k+1])+margin-1);
       const l=(y*w+a)*4, r=(y*w+b)*4;
       for(let p=l+4;p<r;p+=4) {
         const f=smooth((p-l)/(r-l));
@@ -160,7 +184,7 @@ function banner(root,photo,outline,index) {
         still[p+3]=alpha;
       }
     }
-    rows.push({v,weight,alpha,spans});
+    rows.push({v,weight,flex,ripple,alpha,spans});
   }
   // Continue the colours from above and below as well. This keeps individual
   // roof shingles and window highlights from stretching into horizontal lines.
@@ -173,28 +197,53 @@ function banner(root,photo,outline,index) {
       }
     }
   }
-  const reach=photo.naturalWidth===portrait.width ? 5.9 : 4.8;
+  const reach=photo.naturalWidth===portrait.width ? 5.5 : 4.8;
   return (time,wind)=>{
     dst.set(still);
-    const phase=time*1.9-index*.76+wind*.24;
+    const phase=time*1.86-index*.76+wind*.22+.2*sin(time*.68);
+    const roll=time*3.14-index*1.17+.3*sin(time*.92);
+    // A puff lifts the light tips, then each settles under its own weight.
+    for(let i=0;i<tips.length;i++) {
+      const tip=tips[i];
+      const lift=.5+.5*sin(phase-tip.bottom/h*5.3+i*1.37);
+      tip.lift=(1.85+.75*wind)*lift+.45*(1+cos(roll-i*1.8));
+    }
     for(let y=0;y<h;y++) {
-      const {v,weight,alpha,spans}=rows[y];
+      const {v,weight,flex,ripple,alpha,spans}=rows[y];
       if(!alpha) continue;
-      // Lag increases down the hanging fabric. The pole and stitching stay put.
-      const wave=phase-v*4.6;
-      const sway=.8*sin(wave)+.2*sin(phase*1.63-v*7.4+.8);
-      const shift=reach*weight*(sway-.22*wind-.09);
-      const fold=cos(wave-.6), row=y*w;
-      for(const {lo,hi,width,start,end} of spans) {
-        const a=lo+shift, b=hi+shift;
-        const curl=weight*min(width*.06,2.2)*fold;
+      const wave=phase-v*5.3, wrinkle=roll-v*9.8;
+      const sway=.8*sin(wave)+.14*sin(wrinkle);
+      const shift=reach*weight*(sway-.22*wind-.13);
+      const side=sin(wrinkle)*ripple, twist=cos(wrinkle)*ripple;
+      const fold=cos(wave-.6), bend=sin(wrinkle+.82), row=y*w;
+      for(const {lo,hi,width,start,end,west,east,tip,lift} of spans) {
+        let a=lo, b=hi, opacity=1;
+        if(tip) {
+          // Follow the slant of each tail as it rises. Interpolate its edges,
+          // never the scenery between them, including at the very last pixel.
+          const sy=y+tip.lift*lift;
+          if(sy>=tip.bottom) continue;
+          const first=Math.floor(sy), f=sy-first;
+          const lower=tip.rows[first-fork], next=tip.rows[first-fork+1]||lower;
+          a=lower.lo+(next.lo-lower.lo)*f;
+          b=lower.hi+(next.hi-lower.hi)*f;
+          opacity=min(1,tip.bottom-sy);
+        }
+        a+=shift+side*west.c+twist*west.s;
+        b+=shift+side*east.c+twist*east.s;
+        // Ease into the last pixel of clearance beside the wooden pole.
+        if(b>pole-1) b=pole-1/(b-pole+2);
+        const curl=flex*min(width*.065,2.5);
         for(let x=Math.floor(a);x<b;x++) {
-          const coverage=min(x+1,b)-max(x,a);
-          const u=clamp((x+.5-a)/width), curve=4*u*(1-u);
-          const sx=min(end,max(start,x-shift+curve*curl));
+          const coverage=opacity*(min(x+1,b)-max(x,a));
+          const u=clamp((x+.5-a)/(b-a)), slope=1-2*u, curve=4*u*(1-u);
+          // Project a broad fold and a smaller counter-fold across the weave.
+          // The changing slope also modulates the light on the embroidery.
+          const crease=fold+.86*bend*slope;
+          const sx=min(end,max(start,lo+width*u-.5+curve*curl*crease));
           const ix=Math.floor(sx), i=(row+ix)*4, p=(row+x)*4;
           const t=sx-ix, k=.5*t*(1-t);
-          const light=1+weight*curve*(.22*fold*(1-2*u)+.09*sway);
+          const light=1+flex*curve*(.32*crease*slope-.11*bend*curve+.065*sway);
           for(let c=0;c<3;c++) {
             const j=i+c, m=src[j], n=src[j+4];
             const detail=(1-t)*(2*m-src[j-4]-n)+t*(2*n-m-src[j+8]);
@@ -445,6 +494,7 @@ export function start(scene,reduced) {
   root.style.cssText='position:absolute;pointer-events:none;transform-origin:0 0;opacity:0;transition:opacity .65s';
   scene.append(root);
   let current, elements=[], motions=[], visible=false, id=0, last=0, next=0, elapsed=0, averageCost=2;
+  let banners=[], betweenFrames=false;
   let renderer, drawWater, waterLast=0, waterElapsed=0;
   function fallback() {
     root.querySelector?.('.fjord-surface')?.remove();
@@ -468,10 +518,9 @@ export function start(scene,reduced) {
     if (layout===current) return;
     for (const wave of motions) wave.cancel();
     root.replaceChildren();
-    elements=[
-      ...layout.fires.map((p,i)=>brazier(root,p,i)),
-      ...layout.flags.map((p,i)=>banner(root,photo,p,i))
-    ];
+    elements=layout.fires.map((p,i)=>brazier(root,p,i));
+    banners=layout.flags.map((p,i)=>banner(root,photo,p,i));
+    elements.push(...banners);
     current=layout;
     try {
       if (renderer===undefined) renderer=waterRenderer();
@@ -493,6 +542,7 @@ export function start(scene,reduced) {
     }
     if (!root.hidden) id=requestAnimationFrame(tick);
   }
+  const windAt=t=>.65+.34*sin(t*1.68)+.19*sin(t*3.07);
   function tick(now) {
     // Limit fire and flag redraws independently of the water animation.
     const fps=averageCost>10 ? 15 : averageCost>5 ? 20 : 30;
@@ -504,11 +554,19 @@ export function start(scene,reduced) {
       const start=performance.now();
       elapsed+=last ? min(.09,(now-last)/1000) : 0;
       last=now;
-      const wind=.65+.34*sin(elapsed*1.68)+.19*sin(elapsed*3.07);
+      const wind=windAt(elapsed);
       try { for(const draw of elements) draw(elapsed,wind); }
       catch { dispose(); return; }
       if (root.style.opacity!=='1') root.style.opacity='1';
       averageCost=.92*averageCost+.08*min(40,performance.now()-start);
+      betweenFrames=fps===30 && averageCost<4;
+    } else if(betweenFrames && now>=next-18 && now<next-7) {
+      // When there is headroom, draw one extra cloth frame between fire
+      // updates. Sample the same clock without advancing the other effects.
+      betweenFrames=false;
+      const time=elapsed+(now-last)/1000, wind=windAt(time);
+      try { for(const draw of banners) draw(time,wind); }
+      catch { dispose(); return; }
     }
     // The surface samples time on every display frame, independently of the fires.
     if (drawWater && (renderer || !waterLast || now-waterLast>=1000/30-1)) {
