@@ -16,14 +16,14 @@ function renderAdminPage() {
   <title>Admin | Thor's Hall</title>
   <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
   <link rel="stylesheet" href="/assets/partner-dashboard.css">
-  <link rel="stylesheet" href="/assets/admin.css?v=20261222-stable">
+  <link rel="stylesheet" href="/assets/admin.css?v=20261226-owner-history">
   <link rel="stylesheet" href="/assets/hall-nav.css?v=20261222-names">
   <link rel="stylesheet" href="/assets/hall-profile.css?v=20261222-pair">
   <script defer src="/assets/hall-nav.js?v=20261222-copy"></script>
   <script defer src="/assets/hall-profile.js?v=20261222-names"></script>
   <script src="/assets/admin.js?v=20261222-copy" defer></script>
-  <script src="/assets/rainbet-tips.js?v=20261221-paste2" defer></script>
-  <script src="/assets/admin-giveaways.js?v=20261222-review" defer></script>
+  <script src="/assets/rainbet-tips.js?v=20261226-owner-history" defer></script>
+  <script src="/assets/admin-giveaways.js?v=20261226-owner-history" defer></script>
 </head>
 <body class="admin-workspace" data-hall-page="admin">
   <a class="skip-link" href="#main">Skip to admin</a>
@@ -38,6 +38,7 @@ function renderAdminPage() {
     <div class="workspace-top">
       <aside class="panel giveaways-panel" id="giveaways-panel" aria-labelledby="giveaways-title">
         <div class="section-toolbar"><div><h2 id="giveaways-title">Giveaway tracker</h2></div><span class="section-meta">USD</span></div>
+        <button id="giveaway-history-tab" type="button" aria-haspopup="dialog" aria-controls="giveaway-log" disabled><svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v5h5M3.5 9a9 9 0 1 1 0 6M12 7v5l3.5 2"/></svg>View giveaway history</button>
         <div class="giveaway-workspace">
           <div class="giveaway-counter"><span class="giveaway-counter-label">Total given away</span><strong id="giveaway-total" aria-live="polite">—</strong></div>
           <div class="giveaway-entry-panel">
@@ -50,6 +51,37 @@ function renderAdminPage() {
           <form id="giveaway-form" class="giveaway-form"><label for="giveaway-amount">Other giveaways (USD)</label><div class="giveaway-amount-row"><div class="giveaway-input-wrap"><span aria-hidden="true">$</span><input id="giveaway-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required disabled></div><button type="submit" class="button" id="giveaway-submit" disabled>Record giveaway</button></div></form>
           <div id="giveaway-history" class="giveaway-history" aria-busy="true"></div><p id="giveaway-empty" class="giveaway-empty" hidden>No giveaways recorded yet.</p>
         </details>
+        <dialog id="giveaway-log" aria-labelledby="giveaway-log-heading" hidden>
+          <div class="gift-heading">
+            <h3 id="giveaway-log-heading">Giveaway history</h3>
+            <button class="quiet-button" type="button" id="giveaway-log-close" autofocus>Close</button>
+          </div>
+          <div class="giveaway-log-toolbar">
+            <div class="giveaway-counter"><span class="giveaway-counter-label">Total given away · USD</span><strong id="giveaway-log-total">—</strong></div>
+            <div class="giveaway-log-controls">
+              <label class="giveaway-finder"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="giveaway-search" aria-label="Search recipients" placeholder="Search recipients" autocomplete="off" spellcheck="false" disabled></label>
+              <button class="quiet-button" type="button" id="giveaway-log-refresh">Refresh</button>
+            </div>
+          </div>
+          <details class="giveaway-history-details" id="giveaway-repair">
+            <summary>Restore missing names and dates</summary>
+            <p>Paste previous Rainbet tips to fill gaps in matching entries. This never adds a giveaway or changes your total.</p>
+            <textarea id="giveaway-restore" rows="1" aria-label="Paste previous tips to restore details only" placeholder="Paste previous tips here" autocomplete="off" autocapitalize="off" spellcheck="false" disabled></textarea>
+            <p id="giveaway-restore-status" role="status"></p>
+          </details>
+          <p id="giveaway-log-status" role="status"></p>
+          <div class="giveaway-log-table" id="giveaway-log-table" hidden>
+            <table aria-label="Private giveaway history">
+              <thead><tr><th scope="col">From → To</th><th scope="col">Status</th><th scope="col">Date &amp; time</th><th scope="col">Amount (USD)</th></tr></thead>
+              <tbody id="giveaway-log-rows"></tbody>
+            </table>
+          </div>
+          <div class="giveaway-pages" id="giveaway-pages" hidden>
+            <button class="quiet-button" type="button" id="giveaway-prev">Previous</button>
+            <span id="giveaway-page"></span>
+            <button class="quiet-button" type="button" id="giveaway-next">Next</button>
+          </div>
+        </dialog>
       </aside>
       <section class="tools-section" aria-labelledby="tools-title">
         <div class="section-toolbar"><div><h2 id="tools-title">Tools</h2></div></div>

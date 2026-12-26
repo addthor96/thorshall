@@ -1,9 +1,10 @@
 "use strict";
 
 const { sessionAccess } = require("./stats-auth");
-const { GiveawayError, readLedger, responseLedger, validateInput, writeEntry } = require("./giveaway-store");
+const { GiveawayError, readLedger, responseLedger, writeEntry } = require("./giveaway-store");
+const { splitInput, ownerHistory, saveDetails } = require("./giveaway-details");
 // The streaming adapter uses this outer bound before parsing the envelope.
-const MAX_BODY_BYTES = 128 * 1024;
+const MAX_BODY_BYTES = 768 * 1024;
 const MAX_SINGLE_BYTES = 32 * 1024;
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8", "Cache-Control": "private, no-store, max-age=0",
@@ -30,7 +31,8 @@ function parseBody(event) {
     if (bytes > MAX_SINGLE_BYTES) throw new GiveawayError(413, "Giveaway update is too large.");
     throw new GiveawayError(400, "Invalid giveaway request.");
   }
-  if (bytes > MAX_SINGLE_BYTES && !(event.httpMethod === "POST" && Array.isArray(payload?.tips) && Object.keys(payload).length === 1)) {
+  if (bytes > MAX_SINGLE_BYTES && !(event.httpMethod === "POST" && Array.isArray(payload?.tips) &&
+      Object.keys(payload).every(key => key === "tips" || key === "detailsOnly"))) {
     throw new GiveawayError(413, "Giveaway update is too large.");
   }
   return payload;
@@ -47,21 +49,42 @@ function createHandler({ accessFor = sessionAccess, connectStore, now = () => ne
     const denial = authorize(event, accessFor); if (denial) return denial;
     const method = event.httpMethod;
     if (!["GET", "POST", "PATCH"].includes(method)) return json(405, { ok: false, error: "Method not allowed." }, { Allow: "GET, POST, PATCH" });
-    if (Object.keys(event.queryStringParameters || {}).length) return json(400, { ok: false, error: "Unsupported giveaway parameter." });
+    const query = event.queryStringParameters || {};
+    const history = method === "GET" && query.history === "1" && Object.keys(query).length === 1;
+    if (!history && Object.keys(query).length) return json(400, { ok: false, error: "Unsupported giveaway parameter." });
     let stage = "validation";
     try {
-      let operation;
-      if (method !== "GET") { requireSameOrigin(event); operation = validateInput(parseBody(event), method); }
+      let input;
+      if (method !== "GET") { requireSameOrigin(event); input = splitInput(parseBody(event), method); }
       stage = "connect";
       if (typeof connectStore !== "function") throw new Error("Giveaway storage provider unavailable");
       const store = await connectStore(event);
-      if (method === "GET") { stage = "read"; const { ledger } = await readLedger(store); return json(200, { ok: true, ...responseLedger(ledger) }); }
+      if (method === "GET") {
+        stage = "read";
+        const { ledger } = await readLedger(store);
+        const data = responseLedger(ledger);
+        if (history) data.entries = await ownerHistory(store, ledger);
+        return json(200, { ok: true, ...data });
+      }
+      // History restoration has no path to writeEntry, even for a paste
+      // containing previously unseen tips or a manually recorded amount.
+      if (input.detailsOnly) {
+        stage = "restore";
+        const { ledger } = await readLedger(store);
+        const stats = await saveDetails(store, ledger, input);
+        return json(200, { ok: true, ...responseLedger(ledger), duplicate: true, ...stats });
+      }
       stage = "write";
-      const result = await writeEntry(store, operation, now());
-      return json(method === "POST" && !result.duplicate ? 201 : 200, { ok: true, ...responseLedger(result.ledger), duplicate: result.duplicate });
+      const result = await writeEntry(store, input.operation, now());
+      // If the second write fails, retrying the same request is idempotent:
+      // the original ledger keys are independent of the optional details.
+      stage = "details";
+      const stats = await saveDetails(store, result.ledger, input);
+      return json(method === "POST" && !result.duplicate ? 201 : 200, { ok: true, ...responseLedger(result.ledger), duplicate: result.duplicate, ...stats });
     } catch (error) {
       if (error instanceof GiveawayError) return json(error.status, { ok: false, error: error.message });
       try { logDiagnostic({ event: "giveaway_storage_failure", stage }); } catch { /* Logging cannot affect the response. */ }
+      if (stage === "details") return json(503, { ok: false, error: "The amount is recorded. Retry the same save to finish the private history." });
       return json(503, { ok: false, error: "Giveaway records are temporarily unavailable. If a save failed, retry the same save before adding another giveaway." });
     }
   };

@@ -8,6 +8,10 @@
   const EXPIRED = "thorshall:admin-session-expired";
   const amount = $("giveaway-amount"), submit = $("giveaway-submit"), retry = $("giveaway-retry");
   const total = $("giveaway-total"), tips = $("giveaway-tips"), history = $("giveaway-history");
+  const historyButton = $("giveaway-history-tab"), log = $("giveaway-log");
+  const search = $("giveaway-search"), restore = $("giveaway-restore"), rows = $("giveaway-log-rows");
+  const pageSize = 20;
+  let records = null, page = 0;
   const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
   const money = minor => "$" + whole.format(BigInt(minor) / 100n) + "." + (BigInt(minor) % 100n).toString().padStart(2, "0");
   let saved = null, pending = null, busy = false, locked = false, leaving = false, loadFailed = false, generation = 0;
@@ -22,7 +26,8 @@
   }
 
   function controls() {
-    const unavailable = !saved || busy || locked || leaving || Boolean(pending);
+    const reading = log && !log.hidden;
+    const unavailable = !saved || busy || locked || leaving || Boolean(pending) || reading;
     tips.disabled = unavailable;
     amount.disabled = unavailable;
     submit.disabled = unavailable;
@@ -32,6 +37,13 @@
     retry.textContent = pending ? "Retry same save" : "Try again";
     for (const button of undoButtons) button.disabled = unavailable;
     history.setAttribute("aria-busy", String(busy));
+    if (log) {
+      const blocked = locked || leaving || Boolean(pending) || busy;
+      historyButton.disabled = blocked || reading;
+      search.disabled = restore.disabled = blocked || !records;
+      $("giveaway-log-refresh").disabled = blocked;
+      rows.setAttribute("aria-busy", String(busy));
+    }
   }
 
   function clearPrivate() {
@@ -40,6 +52,11 @@
     controllers.clear();
     saved = null; pending = null; busy = false; loadFailed = false;
     amount.value = "";
+    if (log) {
+      clearLog();
+      log.hidden = true;
+      if (log.open) log.close();
+    }
     total.textContent = "—"; tips.value = "";
     history.replaceChildren(); undoButtons.length = 0;
     $("giveaway-empty").hidden = true;
@@ -57,12 +74,12 @@
     if (typeof window.dispatchEvent === "function") window.dispatchEvent(new Event(EXPIRED));
   }
 
-  async function request(method, body) {
+  async function request(method, body, fullHistory = false) {
     const sequence = generation, controller = new AbortController();
     controllers.add(controller);
     const timeout = setTimeout(() => controller.abort(), 20000);
     try {
-      const response = await fetch(API, { method, credentials: "same-origin", cache: "no-store", signal: controller.signal,
+      const response = await fetch(fullHistory ? API + "?history=1" : API, { method, credentials: "same-origin", cache: "no-store", signal: controller.signal,
         headers: method === "GET" ? { Accept: "application/json" } : { Accept: "application/json", "Content-Type": "application/json", "X-Thorshall-Request": "giveaways" },
         ...(body ? { body: JSON.stringify(body) } : {}) });
       if ((response.status === 401 || response.status === 403) && sequence === generation && !leaving) lock();
@@ -75,13 +92,20 @@
     } finally { clearTimeout(timeout); controllers.delete(controller); }
   }
 
-  function validate(data) {
+  function validate(data, fullHistory = false) {
     if (data.currency !== "USD" || !Number.isSafeInteger(data.totalMinor) || data.totalMinor < 0 ||
       !Number.isSafeInteger(data.count) || data.count < 0 || !Number.isSafeInteger(data.revision) || data.revision < 0 ||
-      !Array.isArray(data.entries) || data.entries.length > 20 || new Set(data.entries.map(row => row?.id)).size !== data.entries.length) throw new Error("Invalid giveaway data.");
+      !Array.isArray(data.entries) || data.entries.length > (fullHistory ? 5000 : 20) || new Set(data.entries.map(row => row?.id)).size !== data.entries.length) throw new Error("Invalid giveaway data.");
     for (const row of data.entries) {
       if (!row || typeof row.id !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(row.id) || !Number.isSafeInteger(row.amountMinor) || row.amountMinor <= 0 ||
         !["recorded", "void"].includes(row.status) || typeof row.createdAt !== "string" || !Number.isFinite(Date.parse(row.createdAt))) throw new Error("Invalid giveaway record.");
+      if ((row.recipient != null && typeof row.recipient !== "string") ||
+          (row.tipDate != null && typeof row.tipDate !== "string")) throw new Error("Invalid giveaway details.");
+    }
+    if (fullHistory) {
+      const active = data.entries.filter(entry => entry.status === "recorded");
+      if (active.length !== data.count || active.reduce((sum, entry) => sum + entry.amountMinor, 0) !== data.totalMinor)
+        throw new Error("Incomplete giveaway history.");
     }
     return data;
   }
@@ -119,6 +143,7 @@
 
   async function load() {
     if (locked || leaving || busy || pending) return;
+    if (log && !log.hidden) return loadLog();
     const sequence = ++generation;
     busy = true; loadFailed = false; controls(); message("Loading giveaway total…");
     try {
@@ -144,7 +169,9 @@
       if (operation.method === "POST" && !isBatch) amount.value = "";
       render(data);
       if (isBatch) {
-        message(data.duplicate ? "Already counted. Total unchanged." : "Total updated.");
+        message(data.duplicate
+          ? data.updated > 0 ? "History updated. Total unchanged." : "Already counted. Total unchanged."
+          : "Total updated.");
         tips.focus();
         return;
       }
@@ -157,19 +184,22 @@
         pending = null;
         if (error.status === 409 && !isBatch) { saved = null; loadFailed = true; total.textContent = "—"; history.replaceChildren(); undoButtons.length = 0; $("giveaway-empty").hidden = true; message("The giveaway history changed. Reload it before trying again.", true); }
         else message(error.message || "Check the amount and try again.", true);
+      } else if (error.status === 503 && error.message.startsWith("The amount is recorded.")) {
+        message("Amount recorded. Retry the same save to finish the private history.", true);
       } else message("The save was not confirmed. Retry the same save to check it safely.", true);
       controls();
     }
   }
 
   async function importTips(text) {
-    if (!text.trim() || !saved || pending || busy || locked || leaving) return;
+    if (!text.trim() || !saved || pending || busy || locked || leaving || (log && !log.hidden)) return;
     const sequence = generation;
     busy = true; controls(); message("Checking tips…");
     let batch;
     try {
       if (!globalThis.RainbetTips) throw new Error("Reload the page to enable tip imports.");
-      batch = await globalThis.RainbetTips.batch(text);
+      const parser = globalThis.RainbetTips;
+      batch = parser.historyBatch ? await parser.historyBatch(text) : await parser.batch(text);
     } catch (error) {
       if (sequence === generation && !locked && !leaving) message(error.message || "Could not read these tips.", true);
     } finally {
@@ -193,29 +223,184 @@
     return savePending();
   }
 
-  // Only read an explicit paste in this field. Never send the pasted history to the server.
-  tips.addEventListener("paste", event => {
-    if (!event.clipboardData) return;
-    event.preventDefault();
-    tips.value = "";
-    return importTips(event.clipboardData.getData("text/plain"));
+  // A paste is parsed locally. Only the selected fields leave the browser.
+  function listenForPaste(field, accept, feedback) {
+    field.addEventListener("paste", event => {
+      if (!event.clipboardData) return;
+      event.preventDefault();
+      field.value = "";
+      return accept(event.clipboardData.getData("text/plain"));
+    });
+    field.addEventListener("input", event => {
+      const text = field.value;
+      field.value = "";
+      if (event.inputType === "insertFromPaste") return accept(text);
+      feedback("Paste the transaction history here.");
+    });
+  }
+  listenForPaste(tips, importTips, message);
+
+  // History has its own owner-only read. Keep the original, limited undo list
+  // separate so an archive refresh can never change the active undo revision.
+  const utc = new Intl.DateTimeFormat("en-US", {
+    year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+    second: "2-digit", timeZone: "UTC"
   });
-  tips.addEventListener("input", event => {
-    const text = tips.value;
-    tips.value = "";
-    if (event.inputType === "insertFromPaste") return importTips(text);
-    message("Paste the transaction history here.");
-  });
+  function note(id, text, error = false) {
+    $(id).dataset.state = error ? "error" : "ready";
+    $(id).textContent = text;
+  }
+  function clearLog(reset = true) {
+    records = null;
+    rows.replaceChildren();
+    $("giveaway-log-table").hidden = $("giveaway-pages").hidden = true;
+    $("giveaway-log-total").textContent = "—";
+    $("giveaway-page").textContent = "";
+    note("giveaway-log-status", "");
+    restore.value = "";
+    if (reset) {
+      page = 0;
+      search.value = "";
+      $("giveaway-repair").open = false;
+      note("giveaway-restore-status", "");
+    }
+  }
+
+  function logRow(entry) {
+    const undone = entry.status === "void";
+    const row = element("tr", null, undone ? "is-void" : "");
+    const people = element("td"), state = element("td"), when = element("td");
+    // Only use the sender alias. Do not derive it from the clipboard or session.
+    people.append(element("span", "Thor", "gift-sender"), element("span", " → ", "gift-arrow"),
+      element("bdi", entry.recipient || "Not recorded", entry.recipient ? "" : "gift-muted"));
+    const type = entry.source === "tip" ? "Tip sent" : entry.source === "manual" ? "Manual entry" : "Giveaway";
+    state.append(element("span", undone ? "Undone" : "Complete", "gift-state"), element("small", type));
+    when.append(element("span", entry.tipDate || "Original time unavailable", entry.tipDate ? "" : "gift-muted"),
+      element("small", "Saved " + utc.format(new Date(entry.createdAt)) + " UTC"));
+    if (undone && entry.voidedAt && Number.isFinite(Date.parse(entry.voidedAt))) {
+      when.append(element("small", "Undone " + utc.format(new Date(entry.voidedAt)) + " UTC"));
+    }
+    row.append(people, state, when, element("td", money(entry.amountMinor), "gift-usd"));
+    return row;
+  }
+
+  function renderLog() {
+    if (!records || locked || leaving || log.hidden) return;
+    const term = search.value.trim().toLowerCase();
+    const matches = term ? records.filter(row => row.recipient?.toLowerCase().includes(term)) : records;
+    const count = matches.length;
+    const pages = Math.max(1, Math.ceil(count / pageSize));
+    page = Math.min(pages - 1, Math.max(0, page));
+    const start = page * pageSize;
+    const visible = matches.slice(start, start + pageSize);
+    rows.replaceChildren(...visible.map(logRow));
+    $("giveaway-log-table").hidden = !count;
+    $("giveaway-pages").hidden = pages <= 1;
+    $("giveaway-prev").disabled = page === 0;
+    $("giveaway-next").disabled = page + 1 >= pages;
+    $("giveaway-page").textContent = "Page " + (page + 1) + " of " + pages;
+    note("giveaway-log-status", count
+      ? (pages > 1 ? (start + 1) + "–" + (start + visible.length) + " of " : "") + count +
+        (term ? (count === 1 ? " match" : " matches") : (count === 1 ? " entry" : " entries")) + " · Latest imports first"
+      : term ? "No matching recipients." : "No giveaways recorded yet.");
+  }
+
+  async function loadLog() {
+    if (leaving || locked || pending || busy || log.hidden) return;
+    const sequence = ++generation;
+    busy = true;
+    clearLog(false);
+    controls();
+    note("giveaway-log-status", "Loading private history…");
+    try {
+      const data = validate(await request("GET", null, true), true);
+      if (sequence !== generation || leaving || locked || log.hidden) return;
+      records = data.entries;
+      $("giveaway-log-total").textContent = money(data.totalMinor);
+      renderLog();
+    } catch {
+      if (sequence !== generation || leaving || locked || log.hidden) return;
+      clearLog(false);
+      note("giveaway-log-status", "History unavailable. Refresh to try again.", true);
+    } finally {
+      if (sequence === generation) { busy = false; controls(); }
+    }
+  }
+
+  async function restoreDetails(text) {
+    if (busy || pending || locked || leaving || !records || log.hidden || !text.trim()) return;
+    const sequence = ++generation;
+    const feedback = (text, error) => note("giveaway-restore-status", text, error);
+    busy = true;
+    controls();
+    feedback("Checking previous tips…");
+    let submitted = false;
+    try {
+      if (!globalThis.RainbetTips?.historyBatch) {
+        feedback("Reload to enable name and date recovery.", true);
+        return;
+      }
+      const tips = await globalThis.RainbetTips.historyBatch(text);
+      if (sequence !== generation || locked || leaving || log.hidden) return;
+      if (!tips.length) { feedback("No completed outgoing tips found."); return; }
+      submitted = true;
+      const result = await request("POST", { tips, detailsOnly: true });
+      if (sequence !== generation || locked || leaving || log.hidden) return;
+      if (![result.matched, result.updated, result.skipped].every(n => Number.isSafeInteger(n) && n >= 0))
+        throw new Error();
+      feedback(result.matched + " matched · " + result.updated + " updated · " + result.skipped + " skipped. No giveaways added.");
+    } catch (error) {
+      if (sequence !== generation || locked || leaving || log.hidden) return;
+      feedback(submitted ? "Couldn’t confirm the update. Check history before pasting again." :
+        error.message || "Couldn’t read these tips.", true);
+    } finally {
+      if (sequence === generation && !locked && !leaving) {
+        busy = false;
+        if (submitted) await loadLog();
+        else controls();
+      }
+    }
+  }
+
+  if (log) {
+    historyButton.addEventListener("click", () => {
+      if (busy || pending || leaving || locked || !log.hidden) return;
+      clearLog();
+      log.hidden = false;
+      log.showModal();
+      log.scrollTop = 0;
+      return loadLog();
+    });
+    $("giveaway-log-close").addEventListener("click", () => log.close());
+    log.addEventListener("close", () => {
+      if (log.hidden || log.open) return;
+      log.hidden = true;
+      generation += 1;
+      controllers.forEach(controller => controller.abort());
+      busy = false;
+      clearLog();
+      controls();
+      if (!leaving && !locked) {
+        historyButton.focus();
+        return load();
+      }
+    });
+    search.addEventListener("input", () => { page = 0; renderLog(); });
+    $("giveaway-prev").addEventListener("click", () => { page--; renderLog(); log.scrollTop = 0; });
+    $("giveaway-next").addEventListener("click", () => { page++; renderLog(); log.scrollTop = 0; });
+    $("giveaway-log-refresh").addEventListener("click", loadLog);
+    listenForPaste(restore, restoreDetails, text => note("giveaway-restore-status", text));
+  }
 
   function undo(entryId) {
-    if (!saved || pending || busy || locked || leaving) return;
+    if (!saved || pending || busy || locked || leaving || (log && !log.hidden)) return;
     pending = { method: "PATCH", body: { requestId: crypto.randomUUID(), entryId, expectedRevision: saved.revision } };
     savePending();
   }
 
   $("giveaway-form").addEventListener("submit", event => {
     event.preventDefault();
-    if (!saved || pending || busy || locked || leaving) return;
+    if (!saved || pending || busy || locked || leaving || (log && !log.hidden)) return;
     const raw = amount.value.trim();
     if (!/^(0|[1-9]\d{0,8})(?:\.\d{1,2})?$/.test(raw) || Number(raw) <= 0 || Number(raw) > 100000000) { message("Enter a USD amount such as 100 or 100.50.", true); amount.focus(); return; }
     pending = { method: "POST", body: { requestId: crypto.randomUUID(), amount: raw } };

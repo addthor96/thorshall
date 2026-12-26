@@ -18,6 +18,8 @@ class Element{
   addEventListener(type,fn){const list=this.listeners.get(type)||[];list.push(fn);this.listeners.set(type,list);}
   fire(type,event={}){return Promise.all((this.listeners.get(type)||[]).map(fn=>fn({preventDefault(){},...event})));}
   focus(){this.focused=true;}
+  showModal(){this.open=true;}
+  close(){this.open=false;return this.fire("close");}
   descendants(){return this.children.flatMap(child=>[child,...child.descendants()]);}
   find(className){return this.descendants().find(child=>(child.className||"").split(" ").includes(className));}
 }
@@ -29,7 +31,7 @@ async function start({giveaways=()=>ledger(),directory=()=>({ok:true,partners:[c
   const context={window,document:{getElementById:id=>nodes.get(id)||null,createElement:tag=>new Element("",tag)},Event:BrowserEvent,Intl,Date,URLSearchParams,AbortController,crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++uuid).padStart(12,"0")}`},setTimeout:()=>1,clearTimeout(){},navigator:{clipboard:{writeText:async()=>{}}},fetch:async(url,options={})=>{
     const call={url,method:options.method||"GET",body:options.body?JSON.parse(options.body):undefined,rawBody:options.body,headers:options.headers,signal:options.signal};calls.push(call);
     let result;
-    if(url==="/.netlify/functions/giveaways")result=await giveaways(call,calls.filter(item=>item.url===url).length);
+    if(url==="/.netlify/functions/giveaways"||url==="/.netlify/functions/giveaways?history=1")result=await giveaways(call,calls.filter(item=>item.url===url).length);
     else if(url==="/.netlify/functions/admin-data")result=await directory(call);
     else if(url.includes("partner-stats"))result={ok:true,partner:{code:"t1"},range:{key:"month"},metrics:{visits:2,registrations:1,ftd:0,ngr:5}};
     else throw new Error("Unexpected request "+url);
@@ -53,14 +55,17 @@ test("one paste updates the owner total, repeated pastes are safe and the public
   const {createHandler} = require("../netlify/lib/giveaway-handler");
   const {createHallTotal} = await import("../netlify/lib/hall-total.mjs");
   const origin = "https://preview.example";
-  let snapshot = null, writes = 0;
+  const { LEDGER_KEY } = require("../netlify/lib/giveaway-store");
+  const { DETAILS_KEY } = require("../netlify/lib/giveaway-details");
+  const blobs = new Map(), writes = [];
   const store = {
-    async getWithMetadata(){return structuredClone(snapshot);},
-    async setJSON(key,data){const etag=String(++writes);snapshot={data:structuredClone(data),etag};return {etag,modified:true};}
+    async getWithMetadata(key){return structuredClone(blobs.get(key) || null);},
+    async setJSON(key,data){const etag=String(writes.push(key));blobs.set(key,{data:structuredClone(data),etag});return {etag,modified:true};}
   };
   const handle=createHandler({accessFor:()=>"admin",connectStore:()=>store});
   const app=await start({giveaways: async call=>{
-    const response=await handle({rawUrl:origin+call.url,httpMethod:call.method,headers:{origin,...call.headers},body:call.rawBody});
+    const response=await handle({rawUrl:origin+call.url,httpMethod:call.method,headers:{origin,...call.headers},body:call.rawBody,
+      queryStringParameters:Object.fromEntries(new URL(origin+call.url).searchParams)});
     return JSON.parse(response.body);
   }});
   const raw=[10,16,8,15,15,54,50,50,20,50,25,50,50].map((amount,i)=>
@@ -69,17 +74,28 @@ test("one paste updates the owner total, repeated pastes are safe and the public
   assert.equal(app.nodes.get("giveaway-total").textContent,"$413.00");
   assert.equal(app.nodes.get("giveaway-tips").value,"");
   assert.equal(app.writes().length,1);
-  assert.doesNotMatch(app.writes()[0].rawBody,/RefForTesting|MASK|Dec 2|Tip Sent/);
-  assert.doesNotMatch(JSON.stringify(snapshot),/RefForTesting|MASK|Dec 2|Tip Sent/);
+  assert.doesNotMatch(app.writes()[0].rawBody,/RefForTesting|Tip Sent/);
+  assert.doesNotMatch(JSON.stringify(blobs.get(LEDGER_KEY)),/RefForTesting|MASK|Dec 2|Tip Sent/);
+  assert.doesNotMatch(JSON.stringify(blobs.get(DETAILS_KEY)),/RefForTesting|Tip Sent/);
+  assert.deepEqual(writes,[LEDGER_KEY,DETAILS_KEY]);
+  assert.equal(app.nodes.get("giveaway-log").hidden,true);
+  await app.fire("giveaway-history-tab");
+  assert.equal(app.nodes.get("giveaway-log").open,true);
+  assert.match(app.nodes.get("giveaway-log-rows").textContent,/Thor → MASK\.\.\..*Dec 2, 9:56 PM.*\$10\.00/);
+  assert.equal(app.nodes.get("giveaway-log-total").textContent,"$413.00");
+  assert.equal(app.writes().length,1);
+  await app.fire("giveaway-log-close");
+  assert.equal(app.nodes.get("giveaway-log-rows").textContent,"");
+  assert.equal(app.nodes.get("giveaway-log").hidden,true);
   await pasteTips(app,raw);
   assert.equal(app.nodes.get("giveaway-total").textContent,"$413.00");
   assert.match(app.nodes.get("giveaway-status").textContent,/already counted/i);
-  assert.equal(writes,1);
+  assert.deepEqual(writes,[LEDGER_KEY,DETAILS_KEY]);
   const visible=await createHallTotal(()=>store)(new Request(origin+"/.netlify/functions/hall-total"),{});
   assert.deepEqual(await visible.json(),{available:true,currency:"USD",totalMinor:41300});
   await pasteTips(app,raw+"\nComplete\nother01\nTip Sent\nGues...\n$5.05");
   assert.equal(app.nodes.get("giveaway-total").textContent,"$418.05");
-  assert.equal(writes,2);
+  assert.deepEqual(writes,[LEDGER_KEY,DETAILS_KEY,LEDGER_KEY,DETAILS_KEY]);
 });
 test("large tip imports warn about the undo window before writing, and allow cancellation", async()=>{
   const app=await start();
