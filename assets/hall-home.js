@@ -11,6 +11,35 @@
     return;
   }
   if(legacy==='about' || location.hash==='#about') history.replaceState(history.state,'','/');
+
+  // Native links handle navigation even when tracking is blocked or JS is off.
+  function recordJoin(event) {
+    if (event.defaultPrevented || event.button !== (event.type === 'auxclick' ? 1 : 0)) return;
+    const source = event.currentTarget.dataset.joinSource;
+    const fields = {source, campaign:'thorshall', campaign_id:''};
+    try {
+      if (typeof gtag === 'function') {
+        gtag('event', 'rainbet_outbound_click', {...fields, transport_type:'beacon'});
+      }
+    } catch { /* Analytics is optional. */ }
+    const body = new URLSearchParams({
+      'form-name':'thorshall-join-click', ...fields, timestamp:new Date().toISOString(),
+      referrer:'', destination:'https://rainbet.com?r=thorshall'
+    }).toString();
+    const type = 'application/x-www-form-urlencoded';
+    try {
+      if (navigator.sendBeacon?.('/', new Blob([body], {type}))) return;
+    } catch { /* Try a keepalive request if beacon is blocked. */ }
+    try {
+      fetch('/', {method:'POST', headers:{'Content-Type':type}, body, keepalive:true})
+        .catch(() => {});
+    } catch { /* A blocked request must never interrupt the click. */ }
+  }
+  for (const link of document.querySelectorAll('a[data-join-source]')) {
+    link.addEventListener('click', recordJoin, {passive:true});
+    link.addEventListener('auxclick', recordJoin, {passive:true});
+  }
+
   // Only validated, completed giveaways. Never turn a network error into $0.
   const output = byId('hall-total');
   const status = byId('total-status');
