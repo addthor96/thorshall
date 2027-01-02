@@ -114,8 +114,8 @@ test("successful callbacks replace provider query parameters with a safe marker 
   assert.equal(destination.hash, "#hunt=selected-hunt_2");
   assert.deepEqual([...destination.searchParams.keys()], ["twitch"]);
   assert.doesNotMatch(callback.headers.Location, /action=|code=|scope=|state=|discard-oauth-code-sentinel/);
-  assert.equal(callback.cookies.length, 5);
-  for (const name of [stats.COOKIE_NAME, stats.GSC_COOKIE, stats.SMT_COOKIE]) {
+  assert.equal(callback.cookies.length, 6);
+  for (const name of [stats.COOKIE_NAME, stats.GSC_COOKIE, stats.SMT_COOKIE, stats.RESUME_COOKIE]) {
     assert.ok(callback.cookies.includes(stats.expiredCookie(name)));
   }
   assert.match(callback.cookies[0], new RegExp("^" + auth.STATE_COOKIE + "=;.*Max-Age=0; Secure$"));

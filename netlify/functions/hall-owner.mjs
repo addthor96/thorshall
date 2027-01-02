@@ -20,8 +20,10 @@ export function createOwnerHandler({ connectStore, fetcher } = {}) {
     if (url.search || Number(request.headers.get("content-length")) > 0) return reply(400, { ok: false });
     const origin = request.headers.get("origin");
     const site = request.headers.get("sec-fetch-site");
+    const intent = request.headers.get("x-thorshall-request");
+    const renewal = post && intent === "renew-admin";
     if ((site && site !== "same-origin") || (origin && origin !== ORIGIN) ||
-        (post && (origin !== ORIGIN || request.headers.get("x-thorshall-request") !== "open-admin"))) {
+        (post && (origin !== ORIGIN || (!renewal && intent !== "open-admin")))) {
       return reply(403, { ok: false });
     }
     const denied = () => post ? reply(403, { ok: false }) : reply(200, { owner: false });
@@ -37,6 +39,7 @@ export function createOwnerHandler({ connectStore, fetcher } = {}) {
     };
     try {
       const passwordAdmin = stats.isAuthorized(event, "admin") && !stats.isTwitchGrant(event);
+      if (renewal && (passwordAdmin || !stats.canResumeAdmin(event))) return denied();
       const hasTwitchCookie = (request.headers.get("cookie") || "").split(";")
         .some(item => item.trim().startsWith(twitch.SESSION_COOKIE + "="));
       // Never reveal a private route via markup, public GETs or a login redirect.
@@ -47,16 +50,22 @@ export function createOwnerHandler({ connectStore, fetcher } = {}) {
       }
       const ownerId = stats.twitchOwnerId();
       if (!ownerId) return denied();
-      const info = await twitch.predictionAuthInfo(event, {
+      const { info, renewable, tokenExpiresAt } = await twitch.sessionDetails(event, {
         connectStore, fetcher, revalidateUserId: post ? ownerId : undefined
       });
-      const exp = Date.parse(info.authExpiresAt);
+      const exp = Math.min(Date.parse(info.authExpiresAt), tokenExpiresAt);
       if (!stats.isTwitchOwner(info.viewer) || !Number.isFinite(exp) || exp <= Date.now()) return denied();
       if (!post) return reply(200, passwordAdmin ? { owner: true, admin: true } : { owner: true });
       // Do not overwrite an existing password-based admin session.
       if (passwordAdmin) return reply(200, { ok: true, path: route.ownerPath() });
-      const cookie = stats.twitchAdminCookie(event, info.viewer, exp);
-      return cookie ? reply(200, { ok: true, path: route.ownerPath() }, { "Set-Cookie": cookie }) : denied();
+      if (renewal && !renewable) return denied();
+      const cookie = stats.twitchAdminCookie(event, info.viewer, exp, renewable);
+      if (!cookie) return denied();
+      const body = renewal ? { ok: true, expiresIn: Number(cookie.match(/Max-Age=(\d+)/)[1]) }
+        : { ok: true, path: route.ownerPath() };
+      const response = reply(200, body, { "Set-Cookie": cookie });
+      if (renewable && !renewal) response.headers.append("Set-Cookie", stats.resumeCookie(event));
+      return response;
     } catch {
       return reply(503, { ok: false });
     }

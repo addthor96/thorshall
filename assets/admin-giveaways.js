@@ -79,6 +79,7 @@
     controllers.add(controller);
     const timeout = setTimeout(() => controller.abort(), 20000);
     try {
+      if (window.thorshallOwnerReady) await window.thorshallOwnerReady();
       const response = await fetch(fullHistory ? API + "?history=1" : API, { method, credentials: "same-origin", cache: "no-store", signal: controller.signal,
         headers: method === "GET" ? { Accept: "application/json" } : { Accept: "application/json", "Content-Type": "application/json", "X-Thorshall-Request": "giveaways" },
         ...(body ? { body: JSON.stringify(body) } : {}) });

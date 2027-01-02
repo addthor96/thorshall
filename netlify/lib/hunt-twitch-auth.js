@@ -1,11 +1,17 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const stats = require("./stats-auth");
 const ENDPOINT = "/.netlify/functions/hunt-twitch";
 const DEFAULT_REDIRECT = "https://thorshall.gg" + ENDPOINT + "?action=callback";
 const SESSION_COOKIE = "thorshall_twitch_session";
 const STATE_COOKIE = "thorshall_twitch_oauth";
 const SESSION_MS = 8 * 60 * 60 * 1000;
+const OWNER_IDLE_MS = 90 * 24 * 60 * 60 * 1000;
+const REFRESH_LEASE_MS = 40 * 1000;
+const ACCESS_TOKEN = /^[A-Za-z0-9_-]{1,2048}$/;
+// Refresh tokens are opaque and can contain characters such as %, + and /.
+const REFRESH_TOKEN = /^[!-~]{1,2048}$/;
 const VALIDATE_MS = 55 * 60 * 1000;
 const STATE_MS = 10 * 60 * 1000;
 const LOGIN_LIMIT = 30;
@@ -134,10 +140,97 @@ async function limitLogin(store, config, event, now) {
   throw new LoginLimited(1);
 }
 function validSession(record, config, now) {
-  return record && record.schema === 1 && record.origin === config.origin && record.clientId === config.clientId && validUser(record.user)
+  if (!(record && record.origin === config.origin && record.clientId === config.clientId && validUser(record.user)
     && Number.isSafeInteger(record.createdAt) && record.createdAt >= 0 && Number.isSafeInteger(record.expiresAt) && Number.isSafeInteger(record.checkedAt)
     && Number.isSafeInteger(record.tokenExpiresAt) && record.createdAt <= record.checkedAt && record.checkedAt <= now
-    && record.expiresAt <= record.createdAt + SESSION_MS && record.expiresAt <= record.tokenExpiresAt && record.expiresAt > now && record.tokenExpiresAt > now;
+    && record.expiresAt > now)) return false;
+  if (record.schema === 2) {
+    return stats.isTwitchOwner(record.user) && record.refresh && record.expiresAt === record.checkedAt + OWNER_IDLE_MS
+      && record.tokenExpiresAt >= 0 && Number.isSafeInteger(record.leaseUntil);
+  }
+  return record.schema === 1 && record.expiresAt <= record.createdAt + SESSION_MS && record.expiresAt <= record.tokenExpiresAt;
+}
+
+// Serialize refresh across function instances with the session's own ETag.
+// No unconditional writes: a simultaneous logout must win over a slow refresh.
+async function refreshOwner(store, key, entry, config, options) {
+  const now = () => options.now().getTime();
+  let record = { ...entry.data, leaseUntil: now() + REFRESH_LEASE_MS };
+  const lock = await store.setJSON(key, record, { onlyIfMatch: entry.etag });
+  if (!lock?.modified) return undefined;
+  if (!lock.etag) throw new AuthUnavailable();
+  let etag = lock.etag;
+  try {
+    const refresh = decrypt(config, key + ":refresh", record.refresh);
+    const response = await fetchJson(options.fetcher, "https://id.twitch.tv/oauth2/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: config.clientId, client_secret: config.clientSecret,
+        grant_type: "refresh_token", refresh_token: refresh }).toString()
+    });
+    if (response.status === 400 || response.status === 401) {
+      await revokeSession(store, key, etag);
+      return null;
+    }
+    const access = response.value?.access_token, rotated = response.value?.refresh_token;
+    if (!response.ok || typeof access !== "string" || !ACCESS_TOKEN.test(access)
+        || typeof rotated !== "string" || !REFRESH_TOKEN.test(rotated)) throw new AuthUnavailable();
+    // Store the rotated pair before the next network call. A zero token expiry
+    // forces validation on retry if Twitch's profile endpoint is temporarily down.
+    const pending = { ...record, token: encrypt(config, key, access),
+      refresh: encrypt(config, key + ":refresh", rotated), tokenExpiresAt: 0 };
+    const saved = await store.setJSON(key, pending, { onlyIfMatch: etag });
+    if (!saved?.modified || !saved.etag) throw new AuthUnavailable();
+    etag = saved.etag;
+    record = pending;
+    const identity = await twitchIdentity(config, access, options.fetcher, now);
+    if (!identity || !stats.isTwitchOwner(identity.user)) {
+      await revokeSession(store, key, etag);
+      return null;
+    }
+    return await saveOwner(store, key, etag, record, identity, now());
+  } catch (error) {
+    await store.setJSON(key, { ...record, leaseUntil: 0 }, { onlyIfMatch: etag });
+    throw error;
+  }
+}
+
+async function saveOwner(store, key, etag, record, identity, now) {
+  if (record.expiresAt <= now) return null;
+  const checkedAt = identity.observedAt;
+  const updated = { ...record, user: identity.user, checkedAt, leaseUntil: 0,
+    expiresAt: checkedAt + OWNER_IDLE_MS, tokenExpiresAt: checkedAt + identity.remaining * 1000 };
+  if (updated.tokenExpiresAt <= now) throw new AuthUnavailable();
+  const saved = await store.setJSON(key, updated, { onlyIfMatch: etag });
+  return saved?.modified ? updated : undefined;
+}
+
+async function readOwner(store, key, entry, config, options, force) {
+  const now = () => options.now().getTime();
+  for (let attempt = 0; attempt < 8; attempt++) {
+    if (!entry) return null;
+    const record = entry.data;
+    if (record?.schema !== 2 || !validSession(record, config, now())) return null;
+    if (record.leaseUntil > now()) {
+      // A header check and a dashboard open can arrive together on wake.
+      await new Promise(resolve => setTimeout(resolve, Math.min(800, 60 * 2 ** attempt)));
+    } else {
+      if (!force && record.tokenExpiresAt > now() && now() - record.checkedAt < VALIDATE_MS) return record;
+      let identity;
+      if (!record.tokenExpiresAt || record.tokenExpiresAt > now()) {
+        identity = await twitchIdentity(config, decrypt(config, key, record.token), options.fetcher, now);
+        if (identity && !stats.isTwitchOwner(identity.user)) {
+          await revokeSession(store, key, entry.etag);
+          return null;
+        }
+      }
+      const next = !identity || (force && identity.remaining < 120)
+        ? await refreshOwner(store, key, entry, config, options)
+        : await saveOwner(store, key, entry.etag, record, identity, now());
+      if (next !== undefined) return next;
+    }
+    entry = await store.getWithMetadata(key, { type: "json", consistency: "strong" });
+  }
+  throw new AuthUnavailable();
 }
 async function readSession(event, config, options, revalidateUserId) {
   const supplied = readCookie(event, SESSION_COOKIE);
@@ -146,6 +239,10 @@ async function readSession(event, config, options, revalidateUserId) {
   const entry = await store.getWithMetadata(key, { type: "json", consistency: "strong" });
   if (!entry) return null;
   const record = entry.data, now = options.now().getTime();
+  if (record?.schema === 2) {
+    if (storeName(event) !== "thorshall-hunt-twitch-v1") return null;
+    return readOwner(store, key, entry, config, options, record.user?.id === revalidateUserId);
+  }
   if (!validSession(record, config, now)) {
     await remove(store, key); return null;
   }
@@ -168,17 +265,22 @@ async function readSession(event, config, options, revalidateUserId) {
   }
   return updated;
 }
-async function predictionAuthInfo(event, options = {}) {
+async function sessionDetails(event, options = {}) {
   const settings = deps(options), config = configFor(event, settings.env);
   const returnPath = safeReturn(event.queryStringParameters?.return);
   const info = { viewer: null, authConfigured: Boolean(config), loginUrl: ENDPOINT + "?action=login&return=" + encodeURIComponent(returnPath), logoutUrl: ENDPOINT + "?action=logout", authExpiresAt: null, authRevalidateAt: null };
-  if (!config) return info;
+  if (!config) return { info };
   try {
     const session = await readSession(event, config, settings, options.revalidateUserId);
-    if (session) { info.viewer = { ...session.user }; info.authExpiresAt = new Date(session.expiresAt).toISOString(); info.authRevalidateAt = new Date(Math.min(session.expiresAt, session.checkedAt + VALIDATE_MS)).toISOString(); }
-    return info;
+    if (session) {
+      info.viewer = { ...session.user };
+      info.authExpiresAt = new Date(session.expiresAt).toISOString();
+      info.authRevalidateAt = new Date(Math.min(session.expiresAt, session.tokenExpiresAt, session.checkedAt + VALIDATE_MS)).toISOString();
+    }
+    return { info, renewable: session?.schema === 2, tokenExpiresAt: session?.tokenExpiresAt };
   } catch { throw new AuthUnavailable(); }
 }
+async function predictionAuthInfo(event, options = {}) { return (await sessionDetails(event, options)).info; }
 async function getPredictionUser(event, options = {}) { return (await predictionAuthInfo(event, options)).viewer; }
 function result(statusCode, payload, headers = {}) { return { statusCode, headers: { ...HEADERS, ...headers }, body: JSON.stringify(payload) }; }
 function redirect(location, cookies = []) { return { statusCode: 303, headers: { ...HEADERS, Location: location }, cookies, body: "" }; }
@@ -197,10 +299,11 @@ function authorize(config, state, ttl) {
     redirect_uri: config.redirect, scope: "", force_verify: "true", state }).toString();
   return redirect(url.href, [cookie(config, STATE_COOKIE, state, ttl, ENDPOINT)]);
 }
-async function revokeSession(store, supplied) {
+async function revokeSession(store, supplied, expectedEtag) {
   if (typeof store.delete !== "function") throw new AuthUnavailable();
-  const key = keyFor("session", supplied);
-  if (!(await store.getWithMetadata(key, { type: "json", consistency: "strong" }))) return;
+  const key = expectedEtag ? supplied : keyFor("session", supplied);
+  const current = await store.getWithMetadata(key, { type: "json", consistency: "strong" });
+  if (!current || (expectedEtag && current.etag !== expectedEtag)) return;
   await store.delete(key);
   if (await store.getWithMetadata(key, { type: "json", consistency: "strong" })) throw new AuthUnavailable();
 }
@@ -213,10 +316,15 @@ function createHandler(options = {}) {
     const config = configFor(event, settings.env);
     if (action === "session") {
       try {
-        const info = await predictionAuthInfo(event, settings);
+        const { info, renewable } = await sessionDetails(event, settings);
         const now = settings.now().getTime();
-        return result(200, { ok: true, configured: info.authConfigured, user: info.viewer, loginUrl: info.loginUrl, logoutUrl: info.logoutUrl, expiresAt: info.authExpiresAt, revalidateAt: info.authRevalidateAt,
+        const response = result(200, { ok: true, configured: info.authConfigured, user: info.viewer, loginUrl: info.loginUrl, logoutUrl: info.logoutUrl, expiresAt: info.authExpiresAt, revalidateAt: info.authRevalidateAt,
           revalidateAfter: info.authRevalidateAt ? Math.max(0, Math.ceil((Date.parse(info.authRevalidateAt) - now) / 1000)) : null });
+        if (renewable && (!header(event, "sec-fetch-site") || header(event, "sec-fetch-site") === "same-origin")) {
+          const ttl = Math.floor((Date.parse(info.authExpiresAt) - now) / 1000);
+          response.cookies = [cookie(config, SESSION_COOKIE, readCookie(event, SESSION_COOKIE), ttl)];
+        }
+        return response;
       } catch { return result(503, { ok: false, error: new AuthUnavailable().message }); }
     }
     if (!config) {
@@ -235,8 +343,7 @@ function createHandler(options = {}) {
       }
       catch { return result(503, { ok: false, error: new AuthUnavailable().message }); }
       const cookies = [cookie(config, SESSION_COOKIE, "", 0), clearState];
-      const stats = require("./stats-auth");
-      cookies.push(...[stats.COOKIE_NAME, stats.GSC_COOKIE, stats.SMT_COOKIE].map(stats.expiredCookie));
+      cookies.push(...[stats.COOKIE_NAME, stats.GSC_COOKIE, stats.SMT_COOKIE, stats.RESUME_COOKIE].map(stats.expiredCookie));
       return { ...result(200, { ok: true, user: null }), cookies };
     }
     let store, returnPath = action === "login" ? safeReturn(event.queryStringParameters?.return) : "/bonus-hunt";
@@ -277,12 +384,17 @@ function createHandler(options = {}) {
       if (typeof params.code !== "string" || !/^[A-Za-z0-9_-]{1,1024}$/.test(params.code)) return redirect(returnError(returnPath, "failed"), [clearState]);
       const exchanged = await fetchJson(settings.fetcher, "https://id.twitch.tv/oauth2/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: config.clientId, client_secret: config.clientSecret, code: params.code, grant_type: "authorization_code", redirect_uri: config.redirect }).toString() });
       const token = exchanged.value.access_token;
-      if (!exchanged.ok || typeof token !== "string" || !/^[A-Za-z0-9_-]{1,2048}$/.test(token)) throw new AuthUnavailable();
+      if (!exchanged.ok || typeof token !== "string" || !ACCESS_TOKEN.test(token)) throw new AuthUnavailable();
       const identity = await twitchIdentity(config, token, settings.fetcher, () => settings.now().getTime()); if (!identity) throw new AuthUnavailable();
       const sessionId = opaque(config, "twitch-session-v1"), sessionKey = keyFor("session", sessionId), createdAt = settings.now().getTime();
-      const tokenExpiresAt = identity.observedAt + identity.remaining * 1000, expiresAt = Math.min(createdAt + SESSION_MS, tokenExpiresAt);
-      if (expiresAt <= createdAt) throw new AuthUnavailable();
+      const tokenExpiresAt = identity.observedAt + identity.remaining * 1000;
+      if (tokenExpiresAt <= createdAt) throw new AuthUnavailable();
+      const refresh = exchanged.value.refresh_token;
+      const remember = stats.isTwitchOwner(identity.user) && storeName(event) === "thorshall-hunt-twitch-v1"
+        && typeof refresh === "string" && REFRESH_TOKEN.test(refresh);
+      const expiresAt = remember ? createdAt + OWNER_IDLE_MS : Math.min(createdAt + SESSION_MS, tokenExpiresAt);
       const session = { schema: 1, origin: config.origin, clientId: config.clientId, createdAt, expiresAt, checkedAt: createdAt, tokenExpiresAt, user: identity.user, token: encrypt(config, sessionKey, token) };
+      if (remember) Object.assign(session, { schema: 2, leaseUntil: 0, refresh: encrypt(config, sessionKey + ":refresh", refresh) });
       const previous = readCookie(event, SESSION_COOKIE);
       if (validOpaque(config, "twitch-session-v1", previous)) await revokeSession(store, previous);
       const saved = await store.setJSON(sessionKey, session, { onlyIfNew: true });
@@ -290,7 +402,7 @@ function createHandler(options = {}) {
       const cookies = [clearState, cookie(config, SESSION_COOKIE, sessionId, Math.floor((expiresAt - createdAt) / 1000))];
       // Strict admin cookies can be absent on Twitch's cross-site redirect.
       // Always expire them when a different account signs in on this browser.
-      const stats = require("./stats-auth");
+      cookies.push(stats.expiredCookie(stats.RESUME_COOKIE));
       if (!stats.isTwitchOwner(identity.user)) {
         cookies.push(...[stats.COOKIE_NAME, stats.GSC_COOKIE, stats.SMT_COOKIE].map(stats.expiredCookie));
       }
@@ -302,5 +414,5 @@ function createHandler(options = {}) {
   };
 }
 
-module.exports = { createHandler, getPredictionUser, predictionAuthInfo, configFor, storeName, safeReturn, validUser, HEADERS,
+module.exports = { createHandler, getPredictionUser, predictionAuthInfo, sessionDetails, configFor, storeName, safeReturn, validUser, HEADERS, OWNER_IDLE_MS,
   ENDPOINT, DEFAULT_REDIRECT, SESSION_COOKIE, STATE_COOKIE, SESSION_MS, VALIDATE_MS, STATE_MS, LOGIN_LIMIT, AuthUnavailable };

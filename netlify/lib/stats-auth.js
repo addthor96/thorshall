@@ -6,6 +6,7 @@ const { partners } = require("./partner-campaigns");
 const COOKIE_NAME = "th_stats_session";
 const SMT_COOKIE = "__Host-smt_session";
 const GSC_COOKIE = "th_gsc_session";
+const RESUME_COOKIE = "__Host-th_owner_resume";
 const SESSION_SECONDS = 60 * 60 * 8;
 const TWITCH_GRANT_SECONDS = 15 * 60;
 // Verified Twitch account. Neither a renamed account nor an environment
@@ -78,14 +79,33 @@ function twitchBinding(event) {
 }
 
 // Only the owner bridge calls this, after a fresh server-to-server Twitch check.
-function twitchAdminCookie(event, verifiedViewer, expiresAt) {
+function twitchAdminCookie(event, verifiedViewer, expiresAt, renewable = false) {
   if (!isTwitchOwner(verifiedViewer)) return "";
   const binding = twitchBinding(event);
   const now = Math.floor(Date.now() / 1000);
   const exp = Math.min(now + TWITCH_GRANT_SECONDS, Math.floor(expiresAt / 1000));
   if (!binding || !Number.isSafeInteger(exp) || exp <= now) return "";
-  const payload = Buffer.from(JSON.stringify({ access: "admin", exp, twitch: binding })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ access: "admin", exp, twitch: binding, ...(renewable ? { renewable: true } : {}) })).toString("base64url");
   return `${COOKIE_NAME}=${payload}.${sign(payload)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${exp - now}`;
+}
+
+// Only an explicit Admin click sets this marker. It cannot authorize reads or
+// writes. Renewal still needs the matching live Twitch session and a fresh check.
+function resumeCookie(event) {
+  const binding = twitchBinding(event);
+  if (!binding) return "";
+  return `${RESUME_COOKIE}=${sign("resume-admin-v1:" + binding)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=31536000`;
+}
+
+function canResumeAdmin(event) {
+  const marker = readCookie(event?.headers?.cookie || event?.headers?.Cookie, RESUME_COOKIE);
+  const binding = marker && twitchBinding(event);
+  return Boolean(binding && safeEqual(marker, sign("resume-admin-v1:" + binding)));
+}
+
+function renewableGrantSeconds(event) {
+  const session = validatedSession(event);
+  return session?.twitch && session.renewable ? session.exp - Math.floor(Date.now() / 1000) : 0;
 }
 
 function expiredCookie(name) {
@@ -139,6 +159,8 @@ function validatedSession(event) {
     if (Object.hasOwn(decoded, "twitch")) {
       const binding = twitchBinding(event);
       if (!binding || access !== "admin" || typeof decoded.twitch !== "string" || !safeEqual(decoded.twitch, binding)) return null;
+      // An in-flight renewal completing after Admin sign-out cannot undo it.
+      if (decoded.renewable && !canResumeAdmin(event)) return null;
     }
     return decoded;
   } catch {
@@ -182,6 +204,10 @@ module.exports = {
   COOKIE_NAME,
   SMT_COOKIE,
   GSC_COOKIE,
+  RESUME_COOKIE,
+  resumeCookie,
+  canResumeAdmin,
+  renewableGrantSeconds,
   SESSION_SECONDS,
   sessionCookie,
   twitchOwnerId,

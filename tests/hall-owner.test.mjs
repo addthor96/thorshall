@@ -7,6 +7,7 @@ import route from "../netlify/lib/owner-route.js";
 import { createOwnerHandler } from "../netlify/functions/hall-owner.mjs";
 import admin from "../netlify/functions/admin-dashboard.js";
 import passwordLogin from "../netlify/functions/stats-session.js";
+import workspace from "../netlify/functions/owner-space.mjs";
 
 const ORIGIN = "https://thorshall.gg";
 const OWNER = "472349094";
@@ -28,7 +29,7 @@ beforeEach(() => {
 
 // Exercise the real OAuth callback, session records and cookie checks with a
 // private, in-memory database and no network or production credentials.
-async function fixture(id = OWNER, remaining = 7200, username = LOGIN) {
+async function fixture(id = OWNER, remaining = 7200, username = LOGIN, remember = false) {
   const records = new Map();
   const provider = { calls: 0, revoked: false, failed: false, conflict: false };
   let seq = 0;
@@ -50,7 +51,8 @@ async function fixture(id = OWNER, remaining = 7200, username = LOGIN) {
     connectStore: () => store,
     fetcher: async url => {
       if (provider.failed) throw new Error("private provider error");
-      if (url.endsWith("/token")) return Response.json({ access_token: randomBytes(20).toString("hex") });
+      if (url.endsWith("/token")) return Response.json({ access_token: randomBytes(20).toString("hex"),
+        ...(remember ? { refresh_token: randomBytes(20).toString("hex") } : {}) });
       if (url.endsWith("/validate")) {
         provider.calls++;
         if (provider.revoked) return Response.json({}, { status: 401 });
@@ -64,6 +66,7 @@ async function fixture(id = OWNER, remaining = 7200, username = LOGIN) {
   const auth = (action, cookie, query = {}) => handle({
     httpMethod: action === "logout" ? "POST" : "GET",
     rawUrl: ORIGIN + twitch.ENDPOINT + "?action=" + action,
+    deployContext: "production", published: true,
     queryStringParameters: { action, ...query },
     headers: { cookie, origin: ORIGIN, "x-thorshall-request": "twitch-session" }
   });
@@ -79,6 +82,82 @@ async function fixture(id = OWNER, remaining = 7200, username = LOGIN) {
   );
   return { sid, call, provider, user, logout: cookie => auth("logout", cookie) };
 }
+
+const renew = { "x-thorshall-request": "renew-admin" };
+const page = (cookie, search = "") => workspace(new Request(ORIGIN + route.ownerPath() + search, {headers:{cookie}}), DEPLOYMENT);
+async function remembered() {
+  const f = await fixture(OWNER, 7200, LOGIN, true);
+  const opened = await f.call();
+  const cookies = opened.headers.getSetCookie();
+  const marker = cookies.find(c => c.startsWith(stats.RESUME_COOKIE + "="));
+  assert.match(marker, /Path=\/; HttpOnly; Secure; SameSite=Strict;/);
+  const ready = f.sid + "; " + pair(marker);
+  const grant = cookies.find(c => c.startsWith(stats.COOKIE_NAME + "="));
+  assert.match(grant, /Max-Age=900$/);
+  return { ...f, ready, both: ready + "; " + pair(grant) };
+}
+
+test("the owner can resume either dashboard after sleep, with fresh verification before any private data", async t => {
+  t.mock.timers.enable({apis:["Date"], now:Date.now()});
+  const f = await remembered();
+  for (const search of ["", "?view=hunts"]) {
+    const html = await (await page(f.both, search)).text();
+    assert.match(html, /data-grant-seconds="900" src="\/assets\/owner-renew.js/);
+    assert.ok(html.indexOf("owner-renew.js") < html.indexOf("hall-nav.js"));
+  }
+  t.mock.timers.tick(9 * 3600000);
+  assert.equal(stats.sessionAccess(event(f.both)), "");
+  for (const search of ["", "?view=hunts"]) {
+    const waiting = await page(f.ready, search);
+    assert.equal(waiting.status, 200);
+    assert.match(waiting.headers.get("cache-control"), /no-store/);
+    assert.equal(waiting.headers.has("set-cookie"), false);
+    const body = await waiting.text();
+    assert.match(body, /data-owner-resume/);
+    assert.doesNotMatch(body, /OWNER WORKSPACE|giveaway|Hunt Manager|\/r\//i);
+  }
+  const checks = f.provider.calls;
+  const grant = await f.call("POST", f.ready, renew);
+  assert.deepEqual(await grant.json(), {ok:true, expiresIn:900});
+  assert.equal(f.provider.calls, checks + 1);
+  assert.equal(grant.headers.getSetCookie().length, 1);
+  const active = f.ready + "; " + pair(grant.headers.get("set-cookie"));
+  assert.equal(stats.sessionAccess(event(active)), "admin");
+  assert.match(await (await page(active)).text(), /OWNER WORKSPACE/);
+  assert.match(await (await page(active, "?view=hunts")).text(), /hunt-admin.js/);
+});
+
+test("a renewal cannot undo Admin sign-out or authorize another browser", async () => {
+  const f = await remembered();
+  const result = await passwordLogin.handler({ ...event(f.both), httpMethod:"GET", queryStringParameters:{logout:"1"} });
+  for (const name of [stats.RESUME_COOKIE, stats.COOKIE_NAME]) {
+    assert.ok(result.multiValueHeaders["Set-Cookie"].includes(stats.expiredCookie(name)));
+  }
+  const late = await f.call("POST", f.both, renew);
+  assert.equal(stats.sessionAccess(event(f.sid + "; " + pair(late.headers.get("set-cookie")))), "");
+  assert.equal((await page(f.sid)).status, 404);
+  const other = await fixture(OWNER, 7200, LOGIN, true);
+  for (const cookie of [f.sid, f.ready + "x", f.ready.replace(f.sid, other.sid), f.ready + "; " + f.ready]) {
+    assert.equal((await f.call("POST", cookie, renew)).status, 403);
+  }
+  assert.equal((await f.call("POST", f.ready, { ...renew, origin: "https://example.invalid" })).status, 403);
+  assert.deepEqual(await (await f.call("GET", f.sid)).json(), {owner:true});
+  assert.ok((await f.logout(f.both)).cookies.includes(stats.expiredCookie(stats.RESUME_COOKIE)));
+  assert.equal((await f.call("POST", f.ready, renew)).status, 403);
+});
+
+test("a transient outage allows retry, but a changed Twitch account cannot renew", async () => {
+  const f = await remembered();
+  f.provider.failed = true;
+  const unavailable = await f.call("POST", f.ready, renew);
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.headers.has("set-cookie"), false);
+  f.provider.failed = false;
+  assert.equal((await f.call("POST", f.ready, renew)).status, 200);
+  f.user.id = "411111";
+  assert.equal((await f.call("POST", f.ready, renew)).status, 403);
+  assert.deepEqual(await (await f.call("GET", f.sid)).json(), {owner:false});
+});
 
 test("only explicit POST grants admin after a fresh verification, bound to this Twitch session", async () => {
   const f = await fixture();

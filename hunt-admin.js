@@ -20,6 +20,7 @@
     status(type==='conflict'?'Another saved version exists':'Changes not saved','error');
   }
   async function request(method,body){
+    if(window.thorshallOwnerReady)await window.thorshallOwnerReady();
     const response=await fetch(API+(method==='GET'?'?mode=admin':''),{method,credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(20000),headers:method==='GET'?{}:{'Content-Type':'application/json','X-Thorshall-Request':'bonus-hunts'},body:body?JSON.stringify(body):undefined});
     let data;try{data=await response.json();}catch(_){data={};}
     if(!response.ok||!data.ok){const err=new Error(data.error||'Could not connect. Your draft is kept in this browser tab.');err.status=response.status;err.errorCode=data.errorCode;throw err;}return data;
@@ -151,6 +152,8 @@
     $('entryCount').textContent='Loading predictions…';
     $('refreshPredictions').disabled=true;
     try{
+      if(window.thorshallOwnerReady)await window.thorshallOwnerReady();
+      if(!active())return;
       const response=await fetch('/.netlify/functions/hall-profile?hunt='+encodeURIComponent(hunt),{
         method:'GET',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(20000),
         headers:{'X-Thorshall-Request':'hall-profile'}

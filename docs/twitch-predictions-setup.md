@@ -33,4 +33,8 @@ Without the Twitch app variables, the feature fails closed: the page and podium 
 
 ## Session handling
 
-Sessions use a separate server-side Blobs store and an opaque signed HttpOnly cookie. Twitch access tokens are encrypted at rest, used only by server code, and checked at login and at least hourly when sessions are used. Refresh tokens are not retained. Sessions expire at the earlier of eight hours or Twitch token expiry, and detected revocation or sign-out removes the session. Records that are no longer used may require maintenance to physically remove encrypted expired data.
+Sessions use a separate server-side Blobs store and an opaque signed HttpOnly cookie. Twitch access tokens are encrypted at rest, used only by server code, and checked at login and at least hourly when sessions are used. Player sessions expire at the earlier of eight hours or Twitch token expiry. Player refresh tokens are discarded.
+
+On the published production site, a fresh Twitch login by the verified owner can renew for 90 days between visits. The server retains the owner's encrypted refresh token, verifies identity again after rotation and removes the session on sign-out or detected revocation. Existing sessions need one fresh Twitch sign-in to enable renewal.
+
+Opening Admin sets a separate browser marker. The workspace and Hunt Manager renew the short admin grant after a fresh Twitch check. Signing out of Admin clears that marker and leaves the Twitch account connected. Use the Twitch account menu to sign out completely before leaving a shared computer.

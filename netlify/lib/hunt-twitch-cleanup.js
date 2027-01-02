@@ -10,8 +10,13 @@ function fields(value, names) {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     && Object.keys(value).length === names.length && names.every(name => Object.hasOwn(value, name));
 }
+function encrypted(value) {
+  return fields(value, ["iv", "data", "tag"])
+    && Object.values(value).every(part => typeof part === "string" && /^[A-Za-z0-9_-]+$/.test(part))
+    && value.iv.length === 16 && value.tag.length === 22 && value.data.length >= 2 && value.data.length <= 2731;
+}
 function expired(prefix, data, cutoff) {
-  if (data?.schema !== 1 || data.origin !== ORIGIN) return false;
+  if (data?.origin !== ORIGIN || (data.schema !== 1 && !(prefix === "session-" && data.schema === 2))) return false;
   const { createdAt, expiresAt } = data;
   if (!Number.isSafeInteger(createdAt) || createdAt < 1e12 || !Number.isSafeInteger(expiresAt)
       || expiresAt <= createdAt || expiresAt >= cutoff) return false;
@@ -21,14 +26,18 @@ function expired(prefix, data, cutoff) {
       && data.returnPath === auth.safeReturn(data.returnPath) && expiresAt - createdAt <= auth.STATE_MS;
   }
   const { clientId, checkedAt, tokenExpiresAt, user, token } = data;
-  return prefix === "session-" && fields(data, [...common, "clientId", "checkedAt", "tokenExpiresAt", "user", "token"])
+  const keys = [...common, "clientId", "checkedAt", "tokenExpiresAt", "user", "token"];
+  const validTiming = data.schema === 1
+    ? fields(data, keys) && expiresAt - createdAt <= auth.SESSION_MS && tokenExpiresAt >= expiresAt
+    : fields(data, [...keys, "refresh", "leaseUntil"]) && encrypted(data.refresh)
+      && expiresAt === checkedAt + auth.OWNER_IDLE_MS && Number.isSafeInteger(data.leaseUntil)
+      && data.leaseUntil >= 0 && data.leaseUntil < cutoff && tokenExpiresAt >= 0;
+  return prefix === "session-" && validTiming
     && typeof clientId === "string" && /^[A-Za-z0-9]{4,100}$/.test(clientId)
-    && expiresAt - createdAt <= auth.SESSION_MS && Number.isSafeInteger(checkedAt) && checkedAt >= createdAt && checkedAt < expiresAt
-    && Number.isSafeInteger(tokenExpiresAt) && tokenExpiresAt >= expiresAt
+    && Number.isSafeInteger(checkedAt) && checkedAt >= createdAt && checkedAt < expiresAt
+    && Number.isSafeInteger(tokenExpiresAt)
     && fields(user, ["id", "login", "displayName"]) && auth.validUser(user)
-    && fields(token, ["iv", "data", "tag"])
-    && Object.values(token).every(value => typeof value === "string" && /^[A-Za-z0-9_-]+$/.test(value))
-    && token.iv.length === 16 && token.tag.length === 22 && token.data.length >= 2 && token.data.length <= 2731;
+    && encrypted(token);
 }
 
 async function run(context, getStore, now = Date.now) {
@@ -56,7 +65,7 @@ async function run(context, getStore, now = Date.now) {
       let data;
       try { data = JSON.parse(entry.data); } catch { return; }
       // Blobs deletes by key. Auth uses fresh random keys, never reuses them,
-      // and can only shorten a session. Expired records cannot be renewed.
+      // and cannot renew sessions that have already expired.
       if (!expired(prefix, data, cutoff) || outOfTime()) return;
       await store.delete(key);
       result.removed++;

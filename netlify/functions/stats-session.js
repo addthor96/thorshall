@@ -4,6 +4,7 @@ const {
   COOKIE_NAME,
   SMT_COOKIE,
   GSC_COOKIE,
+  RESUME_COOKIE,
   authenticate,
   sessionCookie,
   expiredCookie,
@@ -105,7 +106,7 @@ exports.handler = async function (event) {
   if (query.logout === "1") {
     // Do not fall back into a separate viewer session after signing out.
     const cookies = event.headers?.cookie || event.headers?.Cookie;
-    const other = [SMT_COOKIE, GSC_COOKIE].filter(name => readCookie(cookies, name));
+    const other = [SMT_COOKIE, GSC_COOKIE, RESUME_COOKIE].filter(name => readCookie(cookies, name));
     if (other.length) {
       return {
         statusCode: 303,

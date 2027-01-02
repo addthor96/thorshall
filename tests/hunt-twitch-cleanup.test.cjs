@@ -114,6 +114,20 @@ test("both paginated scans use a strict 24-hour cutoff and skip unfamiliar recor
   assert.equal((await run(production, f.connect, () => now)).removed, 0);
 });
 
+test("rolling owner sessions expire by inactivity, not by short-lived Twitch token expiry", async () => {
+  const f = fixture();
+  const owner = expiresAt => ({ ...session(expiresAt), schema: 2, leaseUntil: 0,
+    createdAt: expiresAt - 2 * auth.OWNER_IDLE_MS, checkedAt: expiresAt - auth.OWNER_IDLE_MS,
+    tokenExpiresAt: expiresAt - auth.OWNER_IDLE_MS + 3600000, refresh: session().token });
+  const old = owner(cutoff - 1);
+  const keep = [owner(now + 86400000), owner(cutoff), { ...old, extra: "unknown" }, { ...old, refresh: {} },
+    { ...old, leaseUntil: now + 1 }, { ...old, checkedAt: old.checkedAt - 1 }];
+  keep.forEach((value, i) => f.store.setJSON(key("session", i), value));
+  f.store.setJSON(key("session", 100), old);
+  assert.equal((await run(production, f.connect, () => now)).removed, 1);
+  assert.deepEqual(f.deleted, [key("session", 100)]);
+});
+
 test("missing, malformed or changed entries and reads finishing outside the budget are left alone", async () => {
   const f = fixture();
   f.store.setJSON(key("pending", 1), pending());

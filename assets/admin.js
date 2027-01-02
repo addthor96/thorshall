@@ -114,6 +114,7 @@
     controllers.add(controller);
     const timeout = setTimeout(() => controller.abort(), 25000);
     try {
+      if (window.thorshallOwnerReady) await window.thorshallOwnerReady();
       const response = await fetch(url, { credentials: "same-origin", cache: "no-store", ...options, headers: { Accept: "application/json", ...options.headers }, signal: controller.signal });
       if (response.status === 401 || response.status === 403) {
         if (requestGeneration === generation && !leaving) lock();
